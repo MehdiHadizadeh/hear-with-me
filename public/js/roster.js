@@ -74,6 +74,7 @@ export function createRoster({ ui, api, notices, alerts }) {
     promote.className = 'link-btn';
     promote.textContent = 'میزبان کن';
     promote.setAttribute('aria-label', `${label} رو میزبان کن`);
+    promote.disabled = !member.connected; // nobody there to take it
     promote.addEventListener('click', () => api.makeHost(member.id));
 
     // Two taps rather than a confirm dialog: the second tap is the decision,

@@ -7,21 +7,40 @@
 // the browser's own network stack keeps fetching it, not the page's scripts.
 
 const STALL_MS = 8000;     // no progress for this long: the stream is dead
-const MAX_LAG_S = 4;       // further behind live than this: skip ahead
-const CATCH_UP_TO_S = 0.8; // ...to this far behind the newest audio
-// Every stall in playback is time the stream fell behind, and the buffer
-// check above cannot see it: the late audio arrives late, so nothing piles
-// up here. The wall clock can — the media should advance a second per
-// second. Once it is this far behind, starting the stream again is the way
-// back to live (the server starts every listener close to now).
-const MAX_DRIFT_S = 5;
 
-export function createRelayPlayer({ api, audio, onLive, onDropped, onRefused }) {
+// The audio in hand is what carries a listener over the network's bad
+// seconds: the server hands every listener a cushion of it to start with.
+// Catching up must not spend it. So a listener who is behind plays a touch
+// faster (too little to hear) until only the cushion is left, and jumps only
+// when far behind — to the cushion, never to the edge of what has arrived,
+// where the next late packet would be another gap.
+const DEFAULT_CUSHION_S = 3;
+const EXTRA_S = 1;         // this much over the cushion: play faster
+const FASTER = 1.03;
+const JUMP_S = 8;          // this much over the cushion: skip ahead
+// A network that ran us dry once will do it again; hold more from then on.
+const CUSHION_PER_STALL_S = 1;
+const MAX_CUSHION_S = 8;
+// Chrome hands over what arrived in blocks of 32 KB, so what is in hand falls
+// from a whole block to nearly nothing and jumps up again. A thinner stream has
+// longer blocks; this much has to be left when the next one is due.
+const SPARE_S = 1;
+// Playback that falls behind the wall clock with nothing piling up here is
+// late somewhere we cannot see. Starting again is the way back, and is
+// itself a gap — so only once it is well past what a listener notices. (Audio
+// lost on the way looks the same and costs no delay at all.)
+const MAX_DRIFT_S = 12;
+
+export function createRelayPlayer({ api, audio, onLive, onDropped, onRefused, onBlocked }) {
   let active = false;
   let watchdog = null;
   let progress = { time: 0, at: 0 };
   let liveAnnounced = false;
   let anchor = null;       // { wall, media } once playing: where "on time" is
+  let cushion = DEFAULT_CUSHION_S;
+  let edge = 0;            // how far the sound in hand goes
+  let block = 0;           // by how much that last grew
+  let run = 0;             // a start() that was overtaken by a later one must not finish
 
   function clearSource() {
     clearInterval(watchdog);
@@ -55,8 +74,13 @@ export function createRelayPlayer({ api, audio, onLive, onDropped, onRefused }) 
       }
       const { buffered } = audio;
       if (buffered.length) {
-        const edge = buffered.end(buffered.length - 1);
-        if (edge - audio.currentTime > MAX_LAG_S) audio.currentTime = edge - CATCH_UP_TO_S;
+        const now = buffered.end(buffered.length - 1);
+        if (now > edge) { block = now - edge; edge = now; }
+        const hold = Math.min(MAX_CUSHION_S, Math.max(cushion, block + SPARE_S));
+        const spare = edge - audio.currentTime - hold;
+        if (spare > JUMP_S) { audio.currentTime = edge - hold; anchor = null; }
+        const rate = spare > EXTRA_S ? FASTER : spare <= 0 ? 1 : audio.playbackRate;
+        if (audio.playbackRate !== rate) audio.playbackRate = rate;
       }
       if (!anchor) { anchor = { wall: Date.now(), media: audio.currentTime }; return; }
       const drift = (Date.now() - anchor.wall) / 1000 - (audio.currentTime - anchor.media);
@@ -64,6 +88,11 @@ export function createRelayPlayer({ api, audio, onLive, onDropped, onRefused }) 
     }, 1000);
   }
 
+  audio.addEventListener('waiting', () => {
+    if (!active || !liveAnnounced) return;
+    cushion = Math.min(MAX_CUSHION_S, cushion + CUSHION_PER_STALL_S);
+    audio.playbackRate = 1;
+  });
   audio.addEventListener('playing', () => {
     if (!active || liveAnnounced) return;
     liveAnnounced = true;
@@ -80,21 +109,30 @@ export function createRelayPlayer({ api, audio, onLive, onDropped, onRefused }) 
     // refused (relay switched off by the host, nothing shared, offline).
     async start() {
       this.stop();
+      const mine = ++run;
       const grant = await api.relayToken();
+      if (mine !== run) return null;
       if (grant.error) { onRefused(grant.error); return grant.error; }
       active = true;
       liveAnnounced = false;
       anchor = null;
+      edge = 0;
+      block = 0;
+      cushion = Math.max(cushion, (grant.cushionMs || 0) / 1000);
       audio.srcObject = null;
       // Declares this page a music player rather than a call (Safari 17+), so
       // locking the phone is not a reason to suspend it.
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older Safari */ }
       audio.src = api.relayUrl(grant.token);
       watch();
-      return audio.play().then(() => null, () => 'autoplay-blocked');
+      // Only this refusal is answered by a tap. Anything else is a stream that
+      // failed, which `error` and the watchdog above already deal with.
+      audio.play().catch((e) => { if (mine === run && e && e.name === 'NotAllowedError') onBlocked(); });
+      return null;
     },
 
     stop() {
+      run++;
       active = false;
       liveAnnounced = false;
       clearSource();

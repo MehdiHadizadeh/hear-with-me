@@ -3,14 +3,17 @@
    ---------------------------------------------------------------------
    One idea: two voices on one wave. Teal is the signal, violet is the
    second listener, the same two strands as the logo. They show up in the
-   landing wave, the level meter and the mark, and nowhere else. Everything
+   landing wave, the sound strip and the mark, and nowhere else. Everything
    else is flat: one ground, one panel colour, hairlines, no shadows.
+
+   This is a line between two people, not a player: the stage shows whether
+   sound gets from one end to the other, never artwork, tracks or a spectrum.
 
    Dark only, on purpose: this is listened to in the evening, on a phone, in a
    dark room or a car, and one look is easier to keep right than two.
 
    Dials: ENERGY 1 / RHYTHM 2 / MOTION 1. The only thing that moves on its
-   own is the landing wave and the live meter; both are the product.
+   own is the landing wave and the sound strip; both are the product.
    Typeface: Vazirmatn, drawn for Persian, self-hosted.
    ===================================================================== */
 
@@ -133,6 +136,8 @@ a { color: var(--signal); text-underline-offset: 3px; }
   min-height: 100svh;
 }
 .shell--landing { max-width: 620px; }
+/* One card and nothing else: it sits where the eye already is. */
+.shell--dead > main, .shell--dead > #notFoundCard { margin-block: auto; width: 100%; }
 
 .brand {
   display: inline-flex;
@@ -167,11 +172,29 @@ a { color: var(--signal); text-underline-offset: 3px; }
 .landing { position: relative; padding-top: 28px; }
 .landing > :not(.wavefield) { position: relative; z-index: 1; }
 
+/* The way back to a share that went on without this page. */
+.resume {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 28px;
+  padding: 14px 16px;
+  background: var(--panel-2);
+  border-color: color-mix(in srgb, var(--signal) 45%, var(--line));
+  color: var(--muted);
+  font-size: 15px;
+}
+.resume[hidden] { display: none; }
+.resume b { display: block; color: var(--text); }
+.resume .ltr { color: var(--text); font-weight: 700; letter-spacing: .08em; }
+.resume .btn { flex: none; min-height: 46px; padding: 8px 16px; }
+
 /* The wave sits behind the headline only and fades out before the lead
    text, so it is never under a line someone has to read. */
 .wavefield {
   position: absolute;
-  inset: -50px -50vw auto;
+  inset: -84px -50vw auto;
   height: 250px;
   z-index: 0;
   pointer-events: none;
@@ -247,10 +270,23 @@ a { color: var(--signal); text-underline-offset: 3px; }
 .drawer[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
 .faq details p { padding: 0 16px 16px; color: var(--muted); max-width: 62ch; }
 
+/* The two ways in side by side, then what to know before either. */
 @media (min-width: 900px) {
+  .shell--landing { max-width: 1040px; }
+  .landing {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    column-gap: 64px;
+    align-items: start;
+    padding-top: 72px;
+  }
+  .resume { grid-column: 1 / -1; }
+  .join { margin-top: 0; align-self: center; }
+  .how, .faq { margin-top: 48px; }
+  .hero-title { font-size: 50px; }
   .intro-actions { grid-auto-flow: column; justify-content: start; }
   .intro-actions .btn-primary { min-width: 240px; }
-  .wavefield { height: 320px; inset-block-start: -70px; }
+  .wavefield { height: 320px; inset-block-start: -92px; }
 }
 
 /* ---------------------------------------------------------------- buttons */
@@ -281,6 +317,10 @@ a { color: var(--signal); text-underline-offset: 3px; }
 .btn-secondary:hover:not(:disabled) { background: var(--panel-3); }
 .btn-ghost { background: transparent; color: var(--muted); border-color: var(--line); }
 .btn-ghost:hover:not(:disabled) { color: var(--text); border-color: var(--line-strong); }
+/* One filled button at a time: starting comes first, and once sound is going
+   out, so does whoever is to hear it. */
+.host-layout:not(:has(#hostStage[data-state="live"])) #shareBtn { background: var(--panel-2); color: var(--text); border-color: var(--line); }
+.host-layout:not(:has(#hostStage[data-state="live"])) #shareBtn:hover { background: var(--panel-3); }
 .btn-danger { background: var(--st-alert); color: var(--on-alert); }
 .btn-primary.btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--st-alert) 86%, white); }
 
@@ -293,6 +333,7 @@ a { color: var(--signal); text-underline-offset: 3px; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
 .actions > .btn-primary, .actions > .file-pick, .actions > .toggle { grid-column: 1 / -1; }
 .actions .btn { width: 100%; }
+.actions > .is-alone { grid-column: 1 / -1; }
 .btn-stop { color: var(--alert-text); border-color: color-mix(in srgb, var(--st-alert) 45%, var(--line)); }
 .btn-stop:hover:not(:disabled) { color: var(--alert-text); border-color: var(--st-alert); background: color-mix(in srgb, var(--st-alert) 8%, transparent); }
 
@@ -363,11 +404,19 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
   background: var(--field);
   border: 1px solid var(--line);
   border-radius: var(--r-control);
-  padding: 8px 12px;
+  padding: 8px 14px;
+  padding-inline-end: 38px;
   min-height: 48px;
   cursor: pointer;
   max-width: 100%;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%239BA5C0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 14px center;
+  background-size: 12px 8px;
+  transition: border-color .18s var(--ease);
 }
+.select:hover { border-color: var(--line-strong); }
 
 .toggle, .choice {
   display: flex;
@@ -385,9 +434,29 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
   width: 22px;
   height: 22px;
   margin: 1px 0 0;
-  accent-color: var(--signal-fill);
+  appearance: none;
+  display: grid;
+  place-items: center;
+  background: var(--field);
+  border: 1.5px solid var(--faint);
+  border-radius: 6px;
   cursor: pointer;
+  transition: background-color .18s var(--ease), border-color .18s var(--ease);
 }
+.toggle:hover input:not(:checked), .choice:hover input:not(:checked):not(:disabled) { border-color: var(--muted); }
+.toggle input:checked { background: var(--signal-fill); border-color: var(--signal-fill); }
+.toggle input:checked::before {
+  content: "";
+  width: 11px; height: 6px;
+  border: solid var(--on-signal);
+  border-width: 0 0 2.5px 2.5px;
+  transform: translateY(-1.5px) rotate(-45deg);
+}
+.choice input { border-radius: 50%; }
+.choice input:checked { border-color: var(--signal); }
+.choice input:checked::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--signal); }
+.choice input:disabled { opacity: .45; cursor: not-allowed; }
+@media (forced-colors: active) { .toggle input, .choice input, .select { appearance: auto; } }
 .choice b { color: var(--text); font-weight: 700; margin-inline-end: 4px; }
 
 /* -------------------------------------------------------------- room header */
@@ -697,17 +766,19 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
 .stage-words { display: grid; gap: 4px; }
 .stage-title { font-size: 19px; font-weight: 700; letter-spacing: -0.015em; text-wrap: balance; }
 .stage[data-state="live"] .stage-title { color: var(--signal); }
+.stage[data-link="down"] .stage-title,
 .stage[data-state="dropped"] .stage-title,
 .stage[data-state="error"] .stage-title { color: var(--alert-text); }
 .stage-sub { color: var(--muted); font-size: 15px; min-height: 24px; text-wrap: balance; }
 
-/* Read straight off the audio's own spectrum, so a flat meter means no sound
-   is arriving, which a "connected" label can never tell you. */
+/* The sound strip (js/audio-meter.js): the last quarter minute, newest at the
+   right. Above the line, the sound; below it, whether it reaches someone. A
+   gap keeps its place, so what broke, and when, can still be seen. */
 .meter {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   height: 72px;
   direction: ltr;
 }
@@ -715,16 +786,18 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
 .stage[data-state="live"] .meter { opacity: 1; }
 .meter span {
   flex: 1;
-  min-width: 2px;
-  max-width: 7px;
+  min-width: 1px;
+  max-width: 6px;
   height: 100%;
-  border-radius: 3px;
-  background: linear-gradient(to top, var(--wave-1), var(--wave-2));
+  border-radius: 2px;
+  background: linear-gradient(to bottom, var(--wave-1) calc(50% - .5px), var(--below, var(--wave-2)) calc(50% + .5px));
   transform: scaleY(0.04);
-  will-change: transform;
 }
+.meter span.unheard { --below: var(--line-strong); }
+.meter span.gap { background: var(--st-alert); }
+.meter span.blank { background: var(--line-strong); }
+.meter span:last-child { will-change: transform; }
 .meter.idle span { background: var(--line-strong); }
-.meter.fed span { transition: transform .2s ease-out; }
 
 .livebox { margin-top: 14px; }
 .live-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px; }
@@ -738,7 +811,7 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
   direction: ltr;
   unicode-bidi: isolate;
 }
-.live-hint { flex-basis: 100%; font-size: 13px; color: var(--muted); text-align: center; }
+.live-hint { flex: 1 0 100%; font-size: 13px; text-wrap: balance; color: var(--muted); text-align: center; }
 .path-label { font-size: 13px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 10px; }
 .path-label:empty { display: none; }
 
@@ -757,7 +830,8 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
 .field + .field { margin-top: 16px; }
 .field .tool-hint { margin-top: 0; }
 
-.share-row { margin-top: 16px; display: flex; gap: 10px; }
+.tool-row.name-row input[type="text"] { max-width: none; }
+.share-row { margin-top: 14px; display: flex; gap: 10px; }
 .share-row #shareBtn { flex: 1; font-size: 16px; min-height: 48px; }
 .share-row #qrBtn { min-height: 48px; }
 .share-row #qrBtn { flex: none; }
@@ -848,7 +922,7 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
 .mode-choice { display: grid; gap: 4px; }
 .mode-choice legend { padding: 0; margin-bottom: 4px; }
 
-.members { margin-top: 18px; }
+.members, .np-field { margin-top: 18px; }
 .member-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; }
 .member-list li {
   display: flex;
@@ -858,7 +932,7 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
   border-top: 1px solid var(--line-soft);
   flex-wrap: wrap;
 }
-.member-name { flex: 1 1 140px; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.member-name { flex: 1 1 100px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
 .member-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .member-when { font-size: 13px; color: var(--faint); flex: none; }
 .member-tag { font-size: 12px; color: var(--st-wait); border: 1px solid currentColor; border-radius: 6px; padding: 0 7px; }
@@ -883,7 +957,7 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
 .room-shell.is-guest .code-plate { background: transparent; }
 .room-shell.is-guest .room-code { font-size: 15px; color: var(--muted); letter-spacing: .14em; }
 
-.guest-hero { margin-bottom: 16px; display: grid; gap: 12px; }
+.guest-hero { margin-bottom: 18px; display: grid; gap: 4px; }
 .guest-who {
   font-size: clamp(25px, 7vw, 32px);
   font-weight: 800;
@@ -891,18 +965,9 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
-.now-playing {
-  background: var(--panel);
-  border: 1px solid var(--line-soft);
-  border-radius: var(--r-control);
-  padding: 12px 15px;
-  font-weight: 600;
-  word-break: break-word;
-}
-#guestNowPlaying { display: flex; align-items: center; gap: 10px; }
+/* What is on, as the rest of the sentence above it. */
+.now-playing { color: var(--muted); font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
 .np-optional { color: var(--faint); font-weight: 400; }
-.np-note { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--signal); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.np-title { min-width: 0; }
 
 .guest-main { display: grid; gap: 16px; }
 .guest-main.panel + .panel { margin-top: 14px; }
@@ -960,8 +1025,11 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
 .problems[hidden] { display: none; }
 .problems-title { font-size: 14px; color: var(--muted); }
 .reaction.problem { text-align: start; padding-inline: 16px; }
-/* After the share ends there is nothing left to react to. */
-#guestCard:has(.stage[data-state="stopped"]) .react-bar { display: none; }
+/* A title at the top of the page has answered the question. */
+.react-bar.is-named .asks { grid-template-columns: 1fr; }
+.react-bar.is-named [data-kind="whatsthis"] { display: none; }
+/* Before it starts and after it ends there is nothing to react to. */
+#guestCard:has(.stage:is([data-state="waiting"], [data-state="stopped"])) .react-bar { display: none; }
 
 /* On a phone, while live, the bar rides at the bottom where a thumb already is. */
 @media (pointer: coarse) {
@@ -992,6 +1060,8 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
 
 @media (min-width: 960px) {
   .room-shell.is-host { max-width: 1040px; }
+  /* Under the stage, which is short, and not over the guests' names. */
+  .room-shell.is-host .toasts { max-width: 1040px; margin-inline: auto; padding-inline: 24px; justify-items: start; }
   .host-layout { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
 }
 

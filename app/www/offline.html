@@ -27,9 +27,18 @@
       <path d="M4 20C10.3 8 16.7 8 23 20C29.3 32 35.7 32 42 20" stroke="#3FE0BE"/>
       <path d="M4 29C10.3 17 16.7 17 23 29C29.3 41 35.7 41 42 29" stroke="#8C7CFF"/>
     </svg>
-    <h1>به اینترنت وصل نیستی</h1>
-    <p>Hear With Me برای وصل شدن به اتاق‌ها به اینترنت نیاز داره. وقتی وصل شدی، دوباره امتحان کن.</p>
+    <h1 id="title">به اینترنت وصل نیستی</h1>
+    <p id="sub">Hear With Me برای وصل شدن به اتاق‌ها به اینترنت نیاز داره. وقتی وصل شدی، دوباره امتحان کن.</p>
     <button type="button" onclick="location.href='https://hearwithme.ir/'">دوباره امتحان کن</button>
   </main>
+  <script>
+    // No network and no way to this site look the same from here, and need
+    // different things from the person.
+    if (navigator.onLine) {
+      document.title = 'صفحه باز نشد | Hear With Me';
+      document.getElementById('title').textContent = 'به Hear With Me نرسیدیم';
+      document.getElementById('sub').textContent = 'اینترنتت وصله، ولی شبکه‌ت این سایت رو باز نمی‌کنه. با یه اینترنت دیگه امتحانش کن، یا اگه VPN روشنه خاموشش کن و اگه خاموشه روشنش کن.';
+    }
+  </script>
 </body>
 </html>

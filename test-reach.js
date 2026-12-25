@@ -41,7 +41,7 @@ const markersIn = (bytes) => { const out = []; let i = 0; while (i + 7 <= bytes.
 
 function testFraming() {
   console.log('\nAAC framing');
-  const f = createFramer('aac', { backlogMs: 1000 });
+  const f = createFramer('aac', { spareMs: 1000, blockBytes: 0 });
   const two = cat(adts(1), adts(2));
   // Split mid-frame: the second half must wait for the rest.
   let frames = f.push(two.subarray(0, 40));
@@ -52,15 +52,15 @@ function testFraming() {
   check('junk before a frame is skipped (resync)', frames.length === 1 && frames[0][7] === 3, frames.length);
   check('a late joiner starts with the recent frames', JSON.stringify(markersIn(f.joinPrefix())) === '[1,2,3]', markersIn(f.joinPrefix()));
 
-  const g = createFramer('aac', { backlogMs: 100 }); // ~5 frames at 21.3ms
+  const g = createFramer('aac', { spareMs: 100, blockBytes: 0 }); // ~5 frames at 21.3ms
   for (let i = 0; i < 40; i++) g.push(adts(i));
   const kept = markersIn(g.joinPrefix());
-  check('the backlog keeps only about backlogMs of audio', kept.length >= 4 && kept.length <= 6 && kept[kept.length - 1] === 39, kept);
+  check('the backlog keeps only about as much as it is told to', kept.length >= 4 && kept.length <= 6 && kept[kept.length - 1] === 39, kept);
 
   console.log('\nrelay ordering and listeners');
   const writes = [];
   const demand = [];
-  const relay = createRelay({ onDemandChange: (n) => demand.push(n) });
+  const relay = createRelay({ onDemandChange: (n) => demand.push(n), spareMs: 20, blockBytes: 0 });
   relay.setFormat('aac');
   const listener = { got: [], write(b) { this.got.push(...markersIn(b)); }, end() { this.ended = true; } };
   relay.addListener(listener);
@@ -311,7 +311,7 @@ async function testMetricsAndLimits() {
   const server = spawn(process.execPath, ['server.js'], {
     cwd: HERE,
     stdio: ['ignore', 'ignore', 'inherit'],
-    env: { ...process.env, PORT: String(port), STATS_TOKEN: 'letmein', ROOM_LOOKUPS_PER_MINUTE: '8', ROOMS_PER_IP: '1000' },
+    env: { ...process.env, PORT: String(port), STATS_TOKEN: 'letmein', RELAY_SPARE_MS: '20', RELAY_BLOCK_BYTES: '1', ROOM_LOOKUPS_PER_MINUTE: '8', ROOMS_PER_IP: '1000' },
   });
   try {
     for (let i = 30; ; i--) {

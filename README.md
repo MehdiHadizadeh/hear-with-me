@@ -41,7 +41,7 @@ nothing behind when it closes.
 | | Direct | Screen-off |
 |---|---|---|
 | How | WebRTC, browser to browser | AAC through the server, in a plain `<audio>` element |
-| Delay | under a tenth of a second | about two to four seconds |
+| Delay | under a tenth of a second | about three to five seconds |
 | Locked phone | stops (the OS treats it as a call) | keeps playing, with lock-screen controls |
 | Networks without UDP (common in Iran) | may never connect | works wherever the page loads |
 | Audio passes through the server | no | yes, in memory only, never stored |
@@ -53,7 +53,8 @@ room direct-only from the room settings.
 
 Screen-off is AAC because every phone browser plays an AAC stream, iPhones
 included, and a listener can start at any frame. The host's browser encodes it with
-WebCodecs (desktop Chrome and Edge can), only while someone listens this way.
+WebCodecs (desktop Chrome and Edge can) and sends it only while someone listens
+this way. On a network too slow for it the bitrate steps down and comes back.
 Where AAC is not available it falls back to WebM/Opus, which iPhones cannot
 play.
 
@@ -142,10 +143,11 @@ members over **Server-Sent Events** or a **WebSocket**: the page carries a
 server.js          wiring
 lib/               config, room, rooms, routes, sse, http, rate-limit, metrics
 public/app.js      client entry: roles and event routing, no logic
-public/js/         host-session, guest-session, relay-encoder, relay-player, platform,
-                   dom, api, roster, notices, audio-meter, end-card, ...
-public/shared/     reactions, room-code, relay-framing, preview, metrics:
-                   one definition each, used by the server and the page
+public/js/         host-session, guest-session, relay-encoder, relay-uplink,
+                   relay-player, platform, dom, api, roster, notices, ...
+public/shared/     reactions, room-code, relay-framing, bitrate-ladder, preview,
+                   metrics, page-headers: one definition each, used by the
+                   server and the page
 public/sw.js       the app shell, for installing; never touches /api/
 ```
 
@@ -166,7 +168,7 @@ app shell replaces that seam so a phone can capture other apps' sound natively.
 | `DISCONNECT_GRACE_MS` | `10000` | How long a guest's dropped connection keeps its place |
 | `HOST_DISCONNECT_GRACE_MS` | `1800000` | The same for a host (30 minutes) |
 | `ROOM_TTL_MS` | `21600000` | An empty room is swept after this (6 hours) |
-| `RELAY_BACKLOG_MS` | `1500` | How much audio a screen-off listener starts with |
+| `RELAY_SPARE_MS` | `1000` | What a screen-off listener starts with beyond their player's first block (about 2 s) |
 | `STATS_TOKEN` | none | Lets `GET /api/stats?token=...` read the counters |
 
 **Counters.** The page reports a few named events: a listen started and on
@@ -178,9 +180,10 @@ is dropped.
 ## Tests
 
 ```bash
-npm test                                              # rooms, QR, relay framing, previews, limits
+npm test                                              # rooms, QR, relay, reliability, previews, limits
 npm install --no-save playwright && npx playwright install chromium
-npm run test:e2e                                      # real browsers, both paths
+npm run test:e2e                                      # real browsers, both paths, and the app's page
+npm run test:uplink                                   # the phone's uplink on bad networks (needs a JDK)
 node tools/make-screenshots.mjs                       # redraws the images in docs/
 ```
 
@@ -188,7 +191,8 @@ node tools/make-screenshots.mjs                       # redraws the images in do
 covers the rest in real browsers: screen-off audio arriving as AAC, the
 fallback when a direct connection never comes up, a phone's first tap, the
 host's direct-only switch, the microphone, the end card, and a phone hosting
-from a file. Point it at another deployment with `BASE=...`.
+from a file. `test-native-host.js` runs the host's page against a stand-in for
+the Android bridge. Point any of them at another deployment with `BASE=...`.
 
 ## Limits worth knowing
 

@@ -51,7 +51,7 @@ export function minutesBucket(ms) {
 // Null if the event is not one we count; otherwise the event with only the
 // dimensions and values we allow.
 export function cleanMetric(event, props) {
-  const spec = Object.prototype.hasOwnProperty.call(METRIC_EVENTS, event) ? METRIC_EVENTS[event] : null;
+  const spec = typeof event === 'string' && Object.hasOwn(METRIC_EVENTS, event) ? METRIC_EVENTS[event] : null;
   if (!spec) return null;
   const clean = {};
   for (const [dim, allowed] of Object.entries(spec)) {

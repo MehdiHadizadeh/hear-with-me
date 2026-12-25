@@ -74,6 +74,9 @@ export function createGuestSession({
   let wantListening = false;  // sharing is on and we should be hearing it
   let listeningSince = null;
   let hostName = '';
+  let hostHere = true;        // whether the room can reach the host right now
+  let interrupted = false;    // something other than this page paused the sound
+  let earlyIce = [];          // candidates that overtook the answer they belong to
 
   const relayUsable = () => relayAllowed && canPlayRelay(relayFormat);
   const pathNow = () => ((mode === 'relay' || !directAvailable) && relayUsable() ? 'relay' : 'direct');
@@ -90,6 +93,7 @@ export function createGuestSession({
     audio: ui.remoteAudio,
     onLive: () => onConnected('relay'),
     onDropped: () => { onDropped(); retry(); },
+    onBlocked: askForTap,
     onRefused: (reason) => {
       // The host switched the relay off, or it is not available for this
       // share: the direct path is all there is.
@@ -159,19 +163,58 @@ export function createGuestSession({
     ui.modeRelay.checked = mode === 'relay' && relayOk;
     ui.modeDirect.checked = mode !== 'relay' || !relayOk;
     show(ui.modeChoice, relayOk && directAvailable);
+    // The server sends everyone the same stream; only a direct one can be thinner.
+    show(ui.receiveQualityRow, ui.modeDirect.checked && directAvailable, 'flex');
   }
 
   // -- shared life cycle ------------------------------------------------------
+
+  function sayLive(path) {
+    setStage(ui.guestStage, 'live');
+    ui.guestStatusTitle.textContent = 'زنده';
+    ui.guestStatusSub.textContent = path !== 'relay'
+      ? 'همون چیزی که میزبان الان می‌شنوه.'
+      : isTouchDevice
+        ? 'می‌تونی گوشی رو قفل کنی. پخش ادامه پیدا می‌کنه.'
+        : 'صدا از راه سرور می‌رسه، چند ثانیه دیرتر.';
+  }
+
+  // The browser wants a tap before it plays.
+  function askForTap() {
+    ui.enableAudioText.textContent = interrupted ? 'پخش مکث شد. بزن تا ادامه پیدا کنه.' : 'یه بار لمس کن تا صدا شروع بشه.';
+    ui.enableAudioBtn.textContent = interrupted ? 'ادامه‌ی پخش' : 'گوش بده';
+    ui.enableAudioOverlay.classList.remove('hidden');
+  }
+
+  // A call, another app taking the speaker, a headphone pulled out: the system
+  // pauses the element and never starts it again. Nothing on this page looks
+  // different then, so say it, and take the way back when it opens.
+  ui.remoteAudio.addEventListener('pause', () => {
+    const playing = relay.active || ui.remoteAudio.srcObject;
+    if (!wantListening || listeningSince === null || !playing || ui.remoteAudio.ended) return;
+    interrupted = true;
+    setStage(ui.guestStage, 'waiting');
+    ui.guestStatusTitle.textContent = 'پخش مکث شد';
+    ui.guestStatusSub.textContent = 'یه تماس یا یه اپ دیگه صدا رو گرفت.';
+    askForTap();
+  });
+  // Nothing left to play and the next of it late: a gap in the strip.
+  ui.remoteAudio.addEventListener('waiting', () => { if (relay.active) meter.setBroken(true); });
+  ui.remoteAudio.addEventListener('playing', () => {
+    meter.setBroken(false);
+    if (!interrupted) return;
+    interrupted = false;
+    ui.enableAudioOverlay.classList.add('hidden');
+    sayLive(pathNow());
+  });
 
   function onConnected(path) {
     clearTimeout(negotiationTimer);
     clearTimeout(fallbackTimer);
     attempts = 0;
-    setStage(ui.guestStage, 'live');
-    ui.guestStatusTitle.textContent = 'زنده';
-    ui.guestStatusSub.textContent = path === 'relay'
-      ? 'می‌تونی گوشی رو قفل کنی؛ پخش ادامه پیدا می‌کنه.'
-      : 'همون چیزی که میزبان الان می‌شنوه.';
+    interrupted = false;
+    ui.enableAudioOverlay.classList.add('hidden');
+    sayLive(path);
     show(ui.guestLiveBox, true);
     renderPath();
     setReactionsEnabled(true);
@@ -200,11 +243,19 @@ export function createGuestSession({
     if (isTouchDevice && ui.wakeLockToggle.checked) wakeLock.request();
   }
 
+  // Whose side the trouble is on decides whether there is anything to do here.
+  function sayTrying(title) {
+    ui.guestStatusTitle.textContent = hostHere ? title : 'اتصال میزبان قطعه';
+    ui.guestStatusSub.textContent = !hostHere
+      ? 'از طرف تو مشکلی نیست. برگرده، صدا خودش وصل می‌شه.'
+      : attempts > 1 ? `تلاش دوباره (${faDigits(attempts)})...` : '';
+  }
+
   function onDropped() {
     setStage(ui.guestStage, 'dropped');
-    ui.guestStatusTitle.textContent = 'اتصال قطع شد';
-    ui.guestStatusSub.textContent = 'در حال تلاش دوباره...';
-    meter.stop();
+    sayTrying('اتصال قطع شد');
+    if (hostHere) ui.guestStatusSub.textContent = 'در حال تلاش دوباره...';
+    meter.drop();
     stats.stop();
   }
 
@@ -230,11 +281,9 @@ export function createGuestSession({
     stats.stop();
     attempts++;
     setStage(ui.guestStage, 'connecting');
-    ui.guestStatusTitle.textContent = 'در حال وصل شدن...';
-    ui.guestStatusSub.textContent = attempts > 1 ? `تلاش دوباره (${faDigits(attempts)})...` : '';
+    sayTrying('در حال وصل شدن...');
     stream = null;
-    const problem = await relay.start();
-    if (problem === 'autoplay-blocked') ui.enableAudioOverlay.classList.remove('hidden');
+    await relay.start();
   }
 
   // -- direct -----------------------------------------------------------------
@@ -257,13 +306,13 @@ export function createGuestSession({
     const config = await rtcConfig;
 
     setStage(ui.guestStage, 'connecting');
-    ui.guestStatusTitle.textContent = 'در حال اتصال به میزبان...';
     // Say so when we're retrying: a silent retry loop is indistinguishable
     // from a frozen page, which is how this looked to the user.
-    ui.guestStatusSub.textContent = attempts > 1 ? `تلاش دوباره (${faDigits(attempts)})...` : '';
+    sayTrying('در حال اتصال به میزبان...');
 
     const connection = new RTCPeerConnection(config);
     pc = connection;
+    earlyIce = [];
     connection.addTransceiver('audio', { direction: 'recvonly' });
 
     connection.ontrack = (e) => {
@@ -271,7 +320,7 @@ export function createGuestSession({
       ui.remoteAudio.removeAttribute('src');
       ui.remoteAudio.srcObject = stream;
       meter.attach(stream);
-      ui.remoteAudio.play().catch(() => ui.enableAudioOverlay.classList.remove('hidden'));
+      ui.remoteAudio.play().catch((err) => { if (err && err.name === 'NotAllowedError') askForTap(); });
     };
     connection.onicecandidate = (e) => { if (e.candidate) api.signal('host', 'ice', e.candidate); };
     connection.onconnectionstatechange = () => {
@@ -292,9 +341,11 @@ export function createGuestSession({
 
     // Most "it never connects" on Iranian networks is UDP that never gets
     // through: no amount of retrying the direct path fixes it, the relay
-    // does. Only once per listen, and never against the host's wishes.
+    // does. A listen that was working gets a second try first: moving from
+    // Wi-Fi to mobile data drops the path once, and may lose it for good. Never
+    // against the host's wishes.
     clearTimeout(fallbackTimer);
-    if (listeningSince === null && relayUsable()) {
+    if ((listeningSince === null || attempts > 2) && relayUsable()) {
       fallbackTimer = setTimeout(() => {
         if (connection !== pc || connection.connectionState === 'connected') return;
         reportDirectFailure(connection);
@@ -365,6 +416,8 @@ export function createGuestSession({
     wakeLock.release();
     keepAppAlive(false);
     setReactionsEnabled(false);
+    interrupted = false;
+    ui.enableAudioOverlay.classList.add('hidden');
   }
 
   // -- the first tap (phones) ------------------------------------------------
@@ -396,7 +449,7 @@ export function createGuestSession({
     if (!wantListening || !armed) return;
     if (pc) { pc.close(); pc = null; }
     relay.stop();
-    meter.stop();
+    meter.drop();
     stats.stop();
     attempts = 0;
     connect();
@@ -426,22 +479,19 @@ export function createGuestSession({
   function renderNowPlaying(text) {
     ui.guestNowPlaying.textContent = '';
     if (text) {
-      // A note, not a word: "now" above a track name read as a label for
-      // nothing. The accessible text says what it is.
-      const note = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      note.setAttribute('viewBox', '0 0 24 24');
-      note.setAttribute('aria-hidden', 'true');
-      note.setAttribute('class', 'np-note');
-      note.innerHTML = '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>';
+      // Said by the sentence above it for whoever sees the page; a screen
+      // reader gets the word.
       const hidden = document.createElement('span');
       hidden.className = 'sr-only';
       hidden.textContent = 'در حال پخش: ';
       const title = document.createElement('span');
       title.className = 'np-title';
       title.textContent = text;
-      ui.guestNowPlaying.append(note, hidden, title);
+      ui.guestNowPlaying.append(hidden, title);
     }
-    show(ui.guestNowPlaying, !!text, 'flex');
+    show(ui.guestNowPlaying, !!text);
+    // Nobody has to ask what is written above.
+    ui.reactionRow.classList.toggle('is-named', !!text);
     publishMediaSession(text);
   }
 
@@ -526,12 +576,15 @@ export function createGuestSession({
   }
 
   ui.enableAudioBtn.addEventListener('click', () => {
+    interrupted = false;
     ui.enableAudioOverlay.classList.add('hidden');
     armed = true;
     show(ui.listenGate, false);
     ui.remoteAudio.play().catch(() => {});
     unlockAudio(); // this tap is the gesture the AudioContext was waiting for
-    if (wantListening && !isHealthy()) connect();
+    if (!wantListening) return;
+    if (!isHealthy()) connect();
+    else if (listeningSince !== null) sayLive(pathNow());
   });
 
   for (const evt of ['pointerdown', 'touchend', 'keydown']) {
@@ -587,12 +640,29 @@ export function createGuestSession({
       publishMediaSession(title ? title.textContent : '');
     },
 
-    handleAnswer(sdp) {
-      if (pc) pc.setRemoteDescription({ type: 'answer', sdp }).catch(() => {});
+    // The room can or cannot reach the host. The sound may still be playing.
+    setHostHere(here) {
+      if (here === hostHere) return;
+      hostHere = here;
+      const state = ui.guestStage.dataset.state;
+      if (wantListening && (state === 'dropped' || state === 'connecting')) sayTrying('در حال وصل شدن...');
     },
 
+    handleAnswer(sdp) {
+      const connection = pc;
+      if (!connection) return;
+      connection.setRemoteDescription({ type: 'answer', sdp }).then(() => {
+        if (connection !== pc) return;
+        for (const candidate of earlyIce.splice(0)) connection.addIceCandidate(candidate).catch(() => {});
+      }, () => {});
+    },
+
+    // The answer and the candidates are separate requests, and a candidate that
+    // gets here first is refused by the connection and lost.
     handleIce(candidate) {
-      if (pc && candidate) pc.addIceCandidate(candidate).catch(() => {});
+      if (!pc || !candidate) return;
+      if (pc.remoteDescription) pc.addIceCandidate(candidate).catch(() => {});
+      else earlyIce.push(candidate);
     },
 
     waitForHost() {
@@ -635,6 +705,8 @@ export function createGuestSession({
     handleVisible() {
       if (pathNow() === 'direct' && ui.wakeLockToggle.checked && isTouchDevice) wakeLock.request();
       if (!wantListening) return;
+      // The way back from a call, if the browser allows it without a tap.
+      if (interrupted) ui.remoteAudio.play().catch(() => {});
       if (!isHealthy()) connect();
       else if (pathNow() === 'relay' && ui.guestStage.dataset.meter === 'on' && !meter.isRunning()) {
         try { meter.attach(ui.remoteAudio.captureStream()); } catch (e) { /* no meter */ }
@@ -646,7 +718,7 @@ export function createGuestSession({
       // can move audio rendering into the AudioContext — which the browser
       // suspends on a backgrounded page, taking the audio with it. Let the
       // <audio> element be the only consumer while we're out of sight.
-      meter.stop();
+      meter.rest();
     },
 
     // We were the host a moment ago and are not any more.
@@ -664,6 +736,6 @@ export function createGuestSession({
       show(ui.guestLiveBox, false);
     },
 
-    endRoom() { finishListening(); teardown(); },
+    endRoom() { wantListening = false; finishListening(); teardown(); },
   };
 }

@@ -90,6 +90,7 @@ const endCard = createEndCard({ ui, notices });
 let isHost = false;
 let sharingNow = false;
 let terminated = false;
+let joined = false; // the room let us in at least once
 let hostName = '';
 
 // ---------------------------------------------------------------------------
@@ -118,6 +119,7 @@ function updateHostName(members) {
   const hostMember = (members || []).find((m) => m.isHost);
   hostName = (hostMember && hostMember.name) || '';
   guest.setHostName(hostName);
+  guest.setHostHere(!hostMember || hostMember.connected);
 }
 
 // ---------------------------------------------------------------------------
@@ -180,14 +182,14 @@ function showDeadEnd(title, sub) {
   ui.notFoundTitle.textContent = title;
   ui.notFoundSub.textContent = sub;
   show(ui.notFoundCard, true);
+  ui.roomShell.classList.add('shell--dead');
 
   ui.qrPanel.hidden = true;
   ui.qrBtn.setAttribute('aria-expanded', 'false');
   show(ui.copyLinkBtn, false);
   show(ui.leaveBtn, false);
   ui.codePlate.classList.add('is-bare');
-  show(ui.listenerPill, false);
-  show(ui.qualityPill, false);
+  show(ui.statusRow, false); // the card says it
 
   // A phone cannot host what it hears, so offering "create a room" there sent
   // people into something that failed a step later. What they can do is ask
@@ -245,6 +247,7 @@ ui.leaveStayBtn.addEventListener('click', (e) => { e.preventDefault(); ui.leaveD
 // ---------------------------------------------------------------------------
 
 events.on('welcome', (data) => {
+  joined = true;
   ui.connectionText.textContent = 'متصل';
   ui.connectionPill.classList.add('live');
 
@@ -258,6 +261,7 @@ events.on('welcome', (data) => {
   if (isHost) {
     stats.stop(); // a fresh host isn't sending anything yet
     host.handleRelayDemand(data.relayDemand);
+    host.reconcile(data);
     host.announceName();
     return;
   }
@@ -370,9 +374,10 @@ events.on('host-changed', ({ hostId }) => {
   notices.showInfo('میزبانی اتاق به یک نفر دیگه منتقل شد.');
 });
 
-events.on('evicted', () => {
+const showEvicted = () => {
   endRoom('از اتاق حذف شدی', 'میزبان تو رو از این اتاق بیرون کرد. با همین لینک دیگه نمی‌تونی برگردی.');
-});
+};
+events.on('evicted', showEvicted);
 
 events.on('room-closed', () => {
   endRoom('اتاق بسته شد', 'میزبان رفت و اتاق با رفتنش بسته شد.');
@@ -387,15 +392,22 @@ events.onError(async () => {
     return;
   }
 
-  ui.connectionText.textContent = 'اتصال برقرار نشد';
+  ui.connectionText.textContent = joined ? 'قطع شد. در حال اتصال دوباره...' : 'اتصال برقرار نشد';
   const info = await api.info();
+  if (terminated || events.isOpen) return; // settled while we were asking
 
   if (info && info.missing) {
-    endRoom('این اتاق پیدا نشد', 'یا کد اشتباهه، یا این اتاق دیگه وجود نداره. از کسی که لینک رو فرستاده یه لینک تازه بخواه.');
+    if (joined) endRoom('اتاق بسته شد', 'وقتی اتصالت قطع بود، این اتاق بسته شد.');
+    else endRoom('این اتاق پیدا نشد', 'یا کد اشتباهه، یا این اتاق دیگه وجود نداره. از کسی که لینک رو فرستاده یه لینک تازه بخواه.');
     ui.connectionText.textContent = 'اتاق پیدا نشد';
+  } else if (info && info.removed) {
+    showEvicted();
+  } else if (joined) {
+    // The room is there and we belong in it: only the network is in the way.
+    ui.connectionText.textContent = 'قطع شد. در حال اتصال دوباره...';
   } else if (info && info.locked) {
-    // The room exists and refused us: it is locked, or we were removed from
-    // it. Both are decisions, not failures, so neither offers a retry.
+    // The room exists and refused us: a decision, not a failure, so it offers
+    // no retry.
     endRoom('در اتاق قفله', 'میزبان ورود آدم جدید رو بسته. ازش بخواه قفل رو باز کنه.');
     ui.connectionText.textContent = 'اتاق قفله';
   } else {
@@ -408,7 +420,7 @@ events.onError(async () => {
 document.addEventListener('click', () => { if (isHost) alerts.ask(); }, { once: false, capture: true });
 
 document.addEventListener('visibilitychange', () => {
-  if (isHost) return;
+  if (isHost || terminated) return;
   if (document.visibilityState === 'hidden') { guest.handleHidden(); return; }
   if (sharingNow) guest.handleVisible();
 });

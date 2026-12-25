@@ -10,14 +10,22 @@ const randomId = () => (crypto.randomUUID
   ? crypto.randomUUID()
   : `${Date.now()}-${Math.random()}-${Math.random()}`);
 
+const keyFor = (roomId) => `hwm-identity:${roomId}`;
+
 export function loadIdentity(roomId) {
-  const key = `hwm-identity:${roomId}`;
+  const key = keyFor(roomId);
   try {
     const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
     if (saved && saved.clientId && saved.secret) return saved;
   } catch (e) { /* unusable storage; fall through to a fresh identity */ }
 
   const fresh = { clientId: randomId(), secret: randomId() };
-  try { sessionStorage.setItem(key, JSON.stringify(fresh)); } catch (e) { /* private mode */ }
+  keepIdentity(roomId, fresh);
   return fresh;
+}
+
+// Also for the Android app, whose capture outlives the page: when the page had
+// to be made again, the app still knows who was hosting.
+export function keepIdentity(roomId, { clientId, secret }) {
+  try { sessionStorage.setItem(keyFor(roomId), JSON.stringify({ clientId, secret })); } catch (e) { /* private mode */ }
 }

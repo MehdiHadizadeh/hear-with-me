@@ -35,6 +35,38 @@
 
   <link rel="preload" href="/fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/style.css" />
+  <!-- Every module this page runs, named up front. Without this the browser
+       finds them by reading each one, a round trip per level, and on a phone
+       behind a VPN that is a second of empty page. test-reliability.js checks the list. -->
+  <link rel="modulepreload" href="/app.js" />
+  <link rel="modulepreload" href="/shared/reactions.js" />
+  <link rel="modulepreload" href="/js/dom.js" />
+  <link rel="modulepreload" href="/js/platform.js" />
+  <link rel="modulepreload" href="/js/format.js" />
+  <link rel="modulepreload" href="/js/prefs.js" />
+  <link rel="modulepreload" href="/js/identity.js" />
+  <link rel="modulepreload" href="/js/api.js" />
+  <link rel="modulepreload" href="/js/room-events.js" />
+  <link rel="modulepreload" href="/js/audio-meter.js" />
+  <link rel="modulepreload" href="/js/elapsed-timer.js" />
+  <link rel="modulepreload" href="/js/audio-quality.js" />
+  <link rel="modulepreload" href="/js/ice.js" />
+  <link rel="modulepreload" href="/js/notices.js" />
+  <link rel="modulepreload" href="/js/connection-quality.js" />
+  <link rel="modulepreload" href="/js/wake-lock.js" />
+  <link rel="modulepreload" href="/js/roster.js" />
+  <link rel="modulepreload" href="/js/host-alerts.js" />
+  <link rel="modulepreload" href="/js/host-session.js" />
+  <link rel="modulepreload" href="/js/relay-encoder.js" />
+  <link rel="modulepreload" href="/shared/bitrate-ladder.js" />
+  <link rel="modulepreload" href="/js/relay-uplink.js" />
+  <link rel="modulepreload" href="/js/guest-session.js" />
+  <link rel="modulepreload" href="/js/relay-player.js" />
+  <link rel="modulepreload" href="/js/metrics.js" />
+  <link rel="modulepreload" href="/shared/metrics.js" />
+  <link rel="modulepreload" href="/js/invite.js" />
+  <link rel="modulepreload" href="/qr.js" />
+  <link rel="modulepreload" href="/js/end-card.js" />
 </head>
 <body>
   <div class="shell room-shell" id="roomShell">
@@ -114,17 +146,19 @@
     <div class="sr-only" id="alertLive" aria-live="assertive"></div>
 
     <!-- Room code was wrong, the room expired, or it ended under us. -->
-    <div class="panel" id="notFoundCard" style="display:none;">
+    <!-- Three pages in one document. Only one of these is ever shown, so there is
+         one main and one h1 for a screen reader. -->
+    <main class="panel" id="notFoundCard" style="display:none;">
       <div class="stage" data-state="error">
         <div class="stage-glyph"><div class="glyph glyph-alert">!</div></div>
-        <p class="stage-title" id="notFoundTitle">این اتاق پیدا نشد</p>
+        <h1 class="stage-title" id="notFoundTitle">این اتاق پیدا نشد</h1>
         <p class="stage-sub" id="notFoundSub">یا کد اشتباهه، یا این اتاق دیگه وجود نداره.</p>
       </div>
       <div class="stack" id="notFoundActions"><a class="btn btn-primary btn-link" id="notFoundCta" href="/">ساخت اتاق جدید</a></div>
-    </div>
+    </main>
 
     <!-- ============================== HOST ============================== -->
-    <div class="host-layout" id="hostCard" style="display:none;">
+    <main class="host-layout" id="hostCard" style="display:none;">
       <div class="panel host-main">
         <div class="stage" id="hostStage" data-state="idle">
           <div class="stage-glyph">
@@ -144,7 +178,7 @@
           <div class="burst" id="hostBurst" aria-hidden="true"></div>
 
           <div class="stage-words" role="status">
-            <p class="stage-title" id="hostTitle">تو میزبان این اتاقی</p>
+            <h1 class="stage-title" id="hostTitle">تو میزبان این اتاقی</h1>
             <p class="stage-sub" id="hostStatus">هنوز چیزی پخش نمی‌شه.</p>
           </div>
 
@@ -152,7 +186,7 @@
           <div class="livebox" id="hostLiveBox" style="display:none;">
             <div class="live-row">
               <span class="elapsed" id="hostElapsed">۰:۰۰</span>
-              <span class="live-hint" id="hostMeterHint">اگه میله‌ها تکون نمی‌خورن، صدایی گرفته نمی‌شه.</span>
+              <span class="live-hint" id="hostMeterHint">نیمه‌ی بالا صدای توئه. نیمه‌ی پایین وقتی رنگ می‌گیره که یکی داره می‌شنوه.</span>
             </div>
 
             <!-- A file playing from this device: the host is its player. -->
@@ -189,7 +223,7 @@
           <button class="btn btn-ghost btn-stop" id="stopShareBtn" type="button" style="display:none;">توقف پخش</button>
           <label class="toggle" id="micRow" style="display:none;">
             <input type="checkbox" id="micToggle" />
-            <span id="micText">میکروفونم روشن بشه: قبل از انتخاب آهنگ هم می‌شه حرف زد</span>
+            <span id="micText">با میکروفون حرف بزنم</span>
           </label>
         </div>
         <p class="note note-stacked" id="hostPlatformNote" style="display:none;"></p>
@@ -197,20 +231,9 @@
 
       <aside class="host-side">
         <div class="panel">
-          <div class="field">
+          <div class="tool-row name-row">
             <label class="tool-label" for="hostNameInput">اسمت</label>
-            <input type="text" id="hostNameInput" maxlength="24" placeholder="اسمی که مهمان‌ها ببینن" autocomplete="nickname" />
-            <p class="tool-hint">تو پیش‌نمایش لینک نشون داده می‌شه.</p>
-          </div>
-
-          <!-- Beside the name, not under the meter: it is a label for the
-               guests, typed once, not something to watch while sharing. -->
-          <div class="field np-field" id="nowPlayingField" style="display:none;">
-            <label class="tool-label" for="nowPlayingInput">اسم آهنگ <span class="np-optional">(اختیاری)</span></label>
-            <div class="row">
-              <input type="text" id="nowPlayingInput" maxlength="120" placeholder="بالای صفحه‌ی مهمان‌ها نشون داده می‌شه" />
-              <button class="btn btn-secondary" id="nowPlayingBtn" type="button">ثبت</button>
-            </div>
+            <input type="text" id="hostNameInput" maxlength="24" placeholder="توی پیش‌نمایش لینک میاد" autocomplete="nickname" />
           </div>
 
           <div class="share-row">
@@ -229,6 +252,15 @@
             <p class="tool-label">مهمان‌ها</p>
             <ul class="member-list" id="memberList"></ul>
           </div>
+
+          <!-- Last: a label for the guests, typed once, if at all. -->
+          <div class="field np-field" id="nowPlayingField" style="display:none;">
+            <label class="tool-label" for="nowPlayingInput">چی پخش می‌کنی؟ <span class="np-optional">(اختیاری)</span></label>
+            <div class="row">
+              <input type="text" id="nowPlayingInput" maxlength="120" placeholder="مهمان‌ها بالای صفحه می‌بینن" />
+              <button class="btn btn-secondary" id="nowPlayingBtn" type="button">ثبت</button>
+            </div>
+          </div>
         </div>
 
         <details class="panel drawer" id="roomSettings">
@@ -242,7 +274,7 @@
                 <option value="low">کم‌مصرف (۶۴ کیلوبیت)</option>
               </select>
             </div>
-            <p class="tool-hint">روی اینترنت همراه، «کم‌مصرف» مصرف مهمان رو حدود چهار برابر کم می‌کنه.</p>
+            <p class="tool-hint">مهمانی که با گوشی گوش می‌ده حداکثر ۱۲۸ کیلوبیت می‌گیره. «کم‌مصرف» برای وقتیه که اینترنت تو یا مهمان ضعیفه.</p>
             <label class="toggle">
               <input type="checkbox" id="lockToggle" />
               <span>قفل اتاق: کسی جز افراد فعلی نمی‌تونه وارد بشه</span>
@@ -258,12 +290,12 @@
           </div>
         </details>
       </aside>
-    </div>
+    </main>
 
     <!-- ============================== GUEST ============================= -->
-    <div class="guest-layout" id="guestCard" style="display:none;">
+    <main class="guest-layout" id="guestCard" style="display:none;">
       <section class="guest-hero">
-        <p class="guest-who" id="guestWho">یکی داره برات پخش می‌کنه</p>
+        <h1 class="guest-who" id="guestWho">یکی داره برات پخش می‌کنه</h1>
         <p class="now-playing" id="guestNowPlaying" style="display:none;"></p>
       </section>
 
@@ -332,7 +364,7 @@
             <button class="reaction cheer" type="button" data-kind="wow" aria-label="عاشقشم">😍</button>
           </div>
           <div class="asks">
-            <button class="reaction ask" type="button" data-kind="whatsthis">این آهنگ چیه؟</button>
+            <button class="reaction ask" type="button" data-kind="whatsthis">این چیه؟</button>
             <button class="reaction ask problem-toggle" type="button" id="moreReactionsBtn" aria-expanded="false" aria-controls="moreReactions">مشکل صدا</button>
           </div>
           <div class="problems" id="moreReactions" hidden>
@@ -368,7 +400,7 @@
             <legend class="tool-label">روش پخش</legend>
             <label class="choice">
               <input type="radio" name="listenMode" id="modeRelay" value="relay" />
-              <span><b>صفحه‌خاموش</b> گوشی قفل بشه هم پخش می‌شه. یکی دو ثانیه دیرتر می‌رسه و از سرور ما رد می‌شه.</span>
+              <span><b>صفحه‌خاموش</b> گوشی قفل بشه هم پخش می‌شه. چند ثانیه دیرتر می‌رسه و از سرور ما رد می‌شه.</span>
             </label>
             <label class="choice">
               <input type="radio" name="listenMode" id="modeDirect" value="direct" />
@@ -376,7 +408,7 @@
             </label>
           </fieldset>
 
-          <div class="tool-row">
+          <div class="tool-row" id="receiveQualityRow">
             <label class="tool-label" for="receiveQuality">کیفیت صدا</label>
             <select id="receiveQuality" class="select">
               <option value="auto">هرچی میزبان بفرسته</option>
@@ -393,9 +425,9 @@
           <button class="btn btn-ghost" id="guestShareBtn" type="button">یکی دیگه رو هم دعوت کن</button>
         </div>
       </details>
-    </div>
+    </main>
 
-    <p class="footer-note" id="footerNote">همین صدا، همین لحظه. صدا هیچ‌جا ذخیره نمی‌شه.</p>
+    <footer class="footer-note" id="footerNote">همین صدا، همین لحظه. صدا هیچ‌جا ذخیره نمی‌شه.</footer>
   </div>
 
   <div class="enable-audio-overlay hidden" id="enableAudioOverlay" role="dialog" aria-modal="true" aria-labelledby="enableAudioText">

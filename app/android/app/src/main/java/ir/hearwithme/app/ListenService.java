@@ -37,10 +37,16 @@ public class ListenService extends Service {
         String title = intent != null ? intent.getStringExtra(EXTRA_TITLE) : null;
         running = true;
         Notification notification = build(title != null ? title : "Hear With Me");
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-        } else {
-            startForeground(NOTIFICATION_ID, notification);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+        } catch (RuntimeException e) {
+            // Android 12+ can still refuse here, when the app went to the back in
+            // between. The page's own <audio> goes on playing without us.
+            stopSelf();
         }
         return START_NOT_STICKY;
     }

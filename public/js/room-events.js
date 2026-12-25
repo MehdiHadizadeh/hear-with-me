@@ -13,6 +13,9 @@
 
 const RETRY_MIN_MS = 1000;
 const RETRY_MAX_MS = 15000;
+const PING_MS = 25000;
+const SILENT_MS = 10000;     // no answer to a ping for this long: the socket is dead
+const GIVEN_UP_AFTER = 2;    // failed openings in a row before asking what happened
 
 export function transportName() {
   const meta = document.querySelector('meta[name="transport"]');
@@ -58,35 +61,73 @@ function socketEvents(url) {
   let errorHandler = () => {};
   let closedByUs = false;
   let everOpened = false;
-  let attempts = 0;
+  let attempts = 0;          // openings in a row that failed
   let retryTimer = null;
+  let pingTimer = null;
+  let silenceTimer = null;
 
   function open() {
-    socket = new WebSocket(url);
+    clearTimeout(retryTimer);
+    const mine = new WebSocket(url);
+    socket = mine;
 
-    socket.addEventListener('open', () => { attempts = 0; everOpened = true; });
+    mine.addEventListener('open', () => {
+      if (socket !== mine) return;
+      attempts = 0;
+      everOpened = true;
+      pingTimer = setInterval(ping, PING_MS);
+    });
 
-    socket.addEventListener('message', (e) => {
+    mine.addEventListener('message', (e) => {
+      clearTimeout(silenceTimer);
       let frame = null;
       try { frame = JSON.parse(e.data); } catch (err) { return; }
       const handler = handlers.get(frame.event);
       if (handler) handler(frame.data || {});
     });
 
-    socket.addEventListener('close', () => {
-      if (closedByUs) return;
-      errorHandler();
-      // Always keep trying. A room that refuses us — locked, or we were
-      // removed — is dealt with by the page: its error handler asks the
-      // server what happened and closes this for good if the answer is final.
-      clearTimeout(retryTimer);
-      attempts++;
-      retryTimer = setTimeout(open, Math.min(RETRY_MIN_MS * 2 ** (attempts - 1), RETRY_MAX_MS));
-    });
+    mine.addEventListener('close', () => lost(mine));
 
     // An error is always followed by a close, which is where the retry lives.
-    socket.addEventListener('error', () => {});
+    mine.addEventListener('error', () => {});
   }
+
+  function lost(which) {
+    if (socket !== which) return;
+    socket = null;
+    clearInterval(pingTimer);
+    clearTimeout(silenceTimer);
+    if (closedByUs) return;
+    attempts++;
+    // Always keep trying. A room that refuses us — locked, or we were
+    // removed — is dealt with by the page: its error handler asks the
+    // server what happened and closes this for good if the answer is final.
+    retryTimer = setTimeout(open, Math.min(RETRY_MIN_MS * 2 ** (attempts - 1), RETRY_MAX_MS));
+    errorHandler();
+  }
+
+  // A phone that changed networks, or a router that forgot us, leaves a socket
+  // that looks open and delivers nothing, and nobody ever closes it. A host
+  // like that answers no guest.
+  function ping() {
+    const mine = socket;
+    if (!mine || mine.readyState !== WebSocket.OPEN) return;
+    try { mine.send('ping'); } catch (e) { return; }
+    clearTimeout(silenceTimer);
+    silenceTimer = setTimeout(() => { mine.close(); lost(mine); }, SILENT_MS);
+  }
+
+  // The two moments a socket is most likely to have died, and the person most
+  // likely to be looking: find out now, not at the next ping.
+  function check() {
+    if (closedByUs) return;
+    if (socket) { ping(); return; }
+    attempts = 0;
+    open();
+  }
+  const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+  window.addEventListener('online', check);
+  document.addEventListener('visibilitychange', onVisible);
 
   open();
 
@@ -98,13 +139,18 @@ function socketEvents(url) {
     // "Ask the server what happened." A rejected WebSocket handshake looks
     // exactly like an unreachable one from the browser — both arrive as close
     // code 1006 — so the useful distinction is not the code but whether this
-    // socket ever opened at all.
-    get gaveUp() { return !everOpened; },
+    // socket ever opened, and whether it can again: a room that closed while
+    // we were away refuses every reconnect.
+    get gaveUp() { return !everOpened || attempts >= GIVEN_UP_AFTER; },
     get closedByUs() { return closedByUs; },
 
     close() {
       closedByUs = true;
       clearTimeout(retryTimer);
+      clearInterval(pingTimer);
+      clearTimeout(silenceTimer);
+      window.removeEventListener('online', check);
+      document.removeEventListener('visibilitychange', onVisible);
       try { socket.close(); } catch (e) { /* already gone */ }
     },
   };

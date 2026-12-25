@@ -13,9 +13,11 @@
 // The host's own microphone mixes into either — or goes out alone, so the host
 // can say hello before anything is picked.
 
+import { BITRATES } from './audio-quality.js';
 import { setStage, show } from './dom.js';
+import { faDigits } from './format.js';
 import { canCaptureNativeAudio, canCaptureSystemAudio, canShareFile, nativeAudio } from './platform.js';
-import { createRelayEncoder, pickRelayFormat } from './relay-encoder.js';
+import { createRelayEncoder, pickRelayEncoding } from './relay-encoder.js';
 
 // Capture defaults are tuned for speech: automatic gain control rides the
 // level up and down through a track's own dynamics, and echo cancellation and
@@ -37,6 +39,11 @@ const ALIVE_STATES = ['new', 'connecting', 'connected'];
 const SIGNAL_THRESHOLD = 0.02;  // about -34 dBFS
 const SIGNAL_CHECK_MS = 6000;
 const SIGNAL_POLL_MS = 200;
+const QUIET_AFTER_MS = 20000;   // live, and nothing has played for this long
+const QUIET_POLL_MS = 1000;
+
+const TELL_AGAIN_MS = 1000;     // the room missed the news: again, and slower each time
+const TELL_AGAIN_MAX_MS = 8000;
 
 const NAME_DEBOUNCE_MS = 600;
 
@@ -51,15 +58,19 @@ export function createHostSession({
   let mixer = null;     // { ctx } while base and voice are mixed into one
   let outgoing = null;  // the stream guests get: base, voice, or the two mixed
   let signalTimer = null;
-  let heardSound = false;
+  let voiceTurn = 0;    // counts the microphone switch, so a slow "on" cannot outlive an "off"
+  let onAir = null;     // what the room should believe is being shared, or null
+  let telling = 0;
 
   // The encoder exists once we know what this browser can encode; demand
   // that arrives before then is kept and handed over.
-  const relayFormatReady = pickRelayFormat();
+  const relayEncodingReady = pickRelayEncoding();
   let relay = null;
   let relayDemand = 0;
-  relayFormatReady.then((format) => {
-    relay = createRelayEncoder({ api, format });
+  let quiet = false;     // live, but nothing has played for a while
+  relayEncodingReady.then(({ format, bitrates }) => {
+    relay = createRelayEncoder({ api, format, bitrates });
+    relay.setQuality(BITRATES[quality.quality]);
     relay.setStream(outgoing);
     relay.setDemand(relayDemand);
   });
@@ -68,42 +79,110 @@ export function createHostSession({
   // The Android app shares what other apps play natively: no stream reaches
   // this page at all, only a level to draw. Guests hear it through the relay.
   let nativeShare = false;
+  const NATIVE_SHARE = { relayFormat: 'aac', source: 'app', direct: false };
 
   const isSharing = () => outgoing !== null || nativeShare;
 
+  // Why the phone stopped sharing by itself. The host was in another app when
+  // it happened, so the reason waits here until it is read.
+  const NATIVE_ENDINGS = {
+    'projection-ended': 'اندروید پخش صدا رو قطع کرد. بعضی گوشی‌ها با قفل شدن صفحه این کار رو می‌کنن؛ یه اپ ضبط صفحه هم همین‌طور. دوباره شروعش کن و صفحه رو قفل نکن.',
+    'room-gone': 'ارتباط با اتاق از دست رفت و پخش متوقف شد. صفحه رو دوباره باز کن.',
+    'read-error': 'گوشی دیگه صدا نداد و پخش متوقف شد. دوباره شروعش کن.',
+    error: 'گوشی نتونست صدا رو بگیره. یه بار دیگه امتحان کن.',
+  };
+
   if (canCaptureNativeAudio) {
     nativeAudio.addListener('level', ({ level }) => { if (nativeShare) meter.feed(level); });
-    nativeAudio.addListener('captureState', ({ state }) => {
+    nativeAudio.addListener('captureState', ({ state, detail }) => {
       if (!nativeShare) return;
-      // Ended from the notification, or by the system.
-      if (state === 'stopped') stopSharing();
-      else if (state === 'error') notices.showError('پخش صدای گوشی با مشکل روبه‌رو شد. دوباره امتحان کن.');
+      if (state === 'stopped') {
+        stopSharing();
+        if (NATIVE_ENDINGS[detail]) notices.showError(NATIVE_ENDINGS[detail]);
+      } else if (state === 'link') sayLink(detail === 'up');
+      // 0.7.1 and older say only this, and go on.
+      else if (state === 'error') notices.showError(NATIVE_ENDINGS.error);
     });
   }
 
+  // The phone has sound and cannot get it out.
+  let linkDown = false;
+  function sayLink(up) {
+    linkDown = !up;
+    meter.setBroken(linkDown);
+    if (ui.hostStage.dataset.state !== 'live') return; // still being checked
+    if (up) { goLive(); return; }
+    ui.hostStage.dataset.link = 'down';
+    ui.hostTitle.textContent = 'صدا به مهمان‌ها نمی‌رسه';
+    ui.hostStatus.textContent = 'اینترنت گوشی قطع یا ضعیفه. خودمون دوباره وصل می‌شیم.';
+  }
+
   async function startNativeShare() {
-    ui.hostStatus.textContent = 'اندروید اجازه می‌خواد؛ «شروع» رو بزن.';
+    ui.hostStatus.textContent = 'اندروید چند تا اجازه می‌خواد. آخرش «شروع» رو بزن.';
     try {
       await nativeAudio.startCapture({
         origin: window.location.origin,
         roomId: api.roomId,
         ...api.nativeCredentials(),
-        bitrate: 128000,
+        bitrate: Math.min(128000, BITRATES[quality.quality]),
       });
     } catch (e) {
+      const [title, sub] = {
+        unsupported: ['این اندروید صدای اپ‌ها رو نمی‌ده', 'از اندروید ۱۰ به بعد می‌شه. با همین گوشی می‌تونی یه فایل صوتی پخش کنی.'],
+        failed: ['پخش شروع نشد', NATIVE_ENDINGS.error],
+      }[e && e.code] || ['اجازه داده نشد', 'برای پخش صدای گوشی، اندروید باید اجازه‌ی ضبط صدا و صفحه رو بده. فقط صدا فرستاده می‌شه، نه تصویر.'];
       setStage(ui.hostStage, 'error');
-      ui.hostTitle.textContent = 'اجازه داده نشد';
-      ui.hostStatus.textContent = 'برای پخش صدای گوشی، اندروید باید اجازه‌ی ضبط صدا و صفحه رو بده. فقط صدا فرستاده می‌شه، نه تصویر.';
+      ui.hostTitle.textContent = title;
+      ui.hostStatus.textContent = sub;
       return;
     }
+    takeNativeShare(0);
+    ui.nowPlayingInput.value = '';
+    announce(NATIVE_SHARE);
+  }
+
+  function takeNativeShare(elapsedMs) {
     nativeShare = true;
     base = { kind: 'app', stop: () => nativeAudio.stopCapture().catch(() => {}) };
     showSharingControls(true);
-    timer.start(0);
-    ui.nowPlayingInput.value = '';
+    timer.start(elapsedMs);
     startSignalCheck();
-    await api.setSharing(true, { relayFormat: 'aac', source: 'app', direct: false });
-    nativeAudio.setUploading({ on: relayDemand > 0 }).catch(() => {});
+  }
+
+  // -- keeping the room's idea of the share true --------------------------------
+
+  // A request that gets lost here leaves the host "live" in a room that says
+  // nothing is playing, or guests waiting on sound that ended. So it is told
+  // until it hears, or until there is something newer to tell.
+  async function tell(on, details) {
+    const turn = ++telling;
+    for (let wait = TELL_AGAIN_MS; turn === telling; wait = Math.min(wait * 2, TELL_AGAIN_MAX_MS)) {
+      const res = await api.setSharing(on, details);
+      if (res && res.status !== 429 && res.status < 500) return;
+      await new Promise((r) => { setTimeout(r, wait); });
+    }
+  }
+  const announce = (details) => { onAir = details; return tell(true, details); };
+
+  // The room just told us what it believes. After a reload mid-share it still
+  // says "sharing", and guests sit waiting for a page that no longer has a sound
+  // to give. On a phone the sound may be going out all the same: the capture is
+  // the app's, not the page's.
+  async function reconcile({ isSharing: roomSays, sharingElapsedMs }) {
+    if (onAir) { if (!roomSays) tell(true, onAir); return; }
+    if (canCaptureNativeAudio && !isSharing()) {
+      const phone = await nativeAudio.isAvailable().catch(() => ({}));
+      if (phone.capturing && !isSharing()) {
+        // Older apps do not say which room; they can only have been in this one.
+        if (roomSays && (!phone.roomId || phone.roomId === api.roomId)) {
+          onAir = NATIVE_SHARE;
+          takeNativeShare(sharingElapsedMs || 0);
+          return;
+        }
+        nativeAudio.stopCapture().catch(() => {});
+      }
+    }
+    if (roomSays && !isSharing()) tell(false);
   }
 
   // -- getting a sound -------------------------------------------------------
@@ -245,6 +324,7 @@ export function createHostSession({
   }
 
   async function setVoice(on) {
+    const turn = ++voiceTurn;
     if (!on) {
       if (!voice) return;
       dropVoice();
@@ -255,14 +335,20 @@ export function createHostSession({
       return;
     }
     if (voice) return;
+    let stream;
     try {
       // Speech settings are right here: this is a voice, not the music.
-      voice = { stream: await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }) };
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch (e) {
+      if (turn !== voiceTurn) return;
       ui.micToggle.checked = false;
       notices.showError('دسترسی به میکروفون داده نشد. اجازه‌ی میکروفون رو تو تنظیمات مرورگر بده.');
       return;
     }
+    // Switched off, or the room left, while the browser was still asking: a
+    // microphone must never be on with its switch off.
+    if (turn !== voiceTurn) { stream.getTracks().forEach((t) => t.stop()); return; }
+    voice = { stream };
     const alreadyOn = isSharing();
     await refreshOutgoing();
     // Nothing picked yet: the voice goes out on its own.
@@ -275,14 +361,13 @@ export function createHostSession({
       ? 'صدای خودم هم پخش بشه (با هدفون، وگرنه مهمان‌ها اکو می‌شنون)'
       : voice
         ? 'میکروفون روشنه و مهمان‌ها صدات رو می‌شنون. هر وقت خواستی آهنگ رو هم انتخاب کن.'
-        : 'میکروفونم روشن بشه: قبل از انتخاب آهنگ هم می‌شه حرف زد';
+        : 'با میکروفون حرف بزنم';
   }
 
   // -- the signal check ------------------------------------------------------
 
   function startSignalCheck() {
     clearInterval(signalTimer);
-    heardSound = false;
     const started = Date.now();
     let warned = false;
     setStage(ui.hostStage, 'connecting');
@@ -291,9 +376,9 @@ export function createHostSession({
     signalTimer = setInterval(() => {
       if (!isSharing()) { clearInterval(signalTimer); return; }
       if (meter.level() > SIGNAL_THRESHOLD) {
-        heardSound = true;
         clearInterval(signalTimer);
         goLive();
+        watchForQuiet();
         return;
       }
       if (!warned && Date.now() - started > SIGNAL_CHECK_MS) {
@@ -313,13 +398,49 @@ export function createHostSession({
     }, SIGNAL_POLL_MS);
   }
 
+  // A song that ended, a paused player, a call that stopped the music: guests
+  // hear nothing, and the host's page went on saying "live".
+  function watchForQuiet() {
+    let loudAt = Date.now();
+    signalTimer = setInterval(() => {
+      if (!isSharing()) { clearInterval(signalTimer); return; }
+      countHeard();
+      if (meter.level() > SIGNAL_THRESHOLD) {
+        loudAt = Date.now();
+        if (quiet) goLive();
+      } else if (!quiet && !linkDown && Date.now() - loudAt > QUIET_AFTER_MS) {
+        quiet = true;
+        ui.hostTitle.textContent = 'زنده، ولی ساکت';
+        ui.hostStatus.textContent = 'الان چیزی پخش نمی‌شه. آهنگ رو که بزنی، مهمان‌ها دوباره می‌شنون.';
+      }
+    }, QUIET_POLL_MS);
+  }
+
+  // How many are hearing this right now, by either path: being in the room is
+  // not the same thing.
+  let heardBy = 0;
+  const hearing = () => [...peers.values()].filter((pc) => pc.connectionState === 'connected').length + relayDemand;
+  const heardText = () => (heardBy === 0 ? 'هنوز کسی گوش نمی‌ده. لینک رو بفرست.'
+    : heardBy === 1 ? 'یک نفر داره می‌شنوه.' : `${faDigits(heardBy)} نفر دارن می‌شنون.`);
+  function countHeard() {
+    const now = hearing();
+    meter.setHeard(now > 0);
+    if (now === heardBy) return;
+    heardBy = now;
+    if (base && ui.hostStage.dataset.state === 'live' && !quiet && !linkDown) ui.hostStatus.textContent = heardText();
+  }
+
   function goLive() {
+    quiet = false;
+    delete ui.hostStage.dataset.link;
+    countHeard();
     prefs.setSharedBefore();
     setStage(ui.hostStage, 'live');
     ui.hostTitle.textContent = base ? 'زنده: داری پخش می‌کنی' : 'زنده: صدات می‌ره';
     ui.hostStatus.textContent = base
-      ? 'هرکی لینک رو باز کنه، همین الان می‌شنوه.'
+      ? heardText()
       : 'مهمان‌ها صدات رو می‌شنون. آهنگ رو که انتخاب کنی، با صدات قاطی می‌شه.';
+    if (linkDown) sayLink(false);
   }
 
   // -- starting and stopping ---------------------------------------------------
@@ -333,6 +454,9 @@ export function createHostSession({
     // phone shares whatever plays, whichever app plays it.
     show(ui.switchSourceBtn, !!base && !nativeShare);
     show(ui.stopShareBtn, sharing);
+    ui.stopShareBtn.classList.toggle('is-alone', !base || nativeShare);
+    // Read before starting; in the way of everything else after.
+    show(ui.hostPlatformNote, !sharing && !!ui.hostPlatformNote.textContent);
     show(ui.hostLiveBox, sharing);
     show(ui.nowPlayingField, sharing, 'grid');
     show(ui.micRow, !nativeShare && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), 'flex');
@@ -347,8 +471,8 @@ export function createHostSession({
     timer.start(0);
     stats.start();
     startSignalCheck();
-    const relayFormat = await relayFormatReady;
-    await api.setSharing(true, { relayFormat, source: kind });
+    const { format: relayFormat } = await relayEncodingReady;
+    if (isSharing()) await announce({ relayFormat, source: kind });
   }
 
   async function begin(source) {
@@ -364,7 +488,7 @@ export function createHostSession({
     ui.fileName.textContent = source.name || '';
     await goOnAir(source.kind);
     // A file names itself; a tab does not.
-    if (source.name) api.setNowPlaying(source.name);
+    if (source.name && base === source) api.setNowPlaying(source.name);
   }
 
   async function startSharing() {
@@ -411,11 +535,16 @@ export function createHostSession({
   // "stop sharing" and "you are not the host any more" can reuse it.
   function teardownMedia() {
     clearInterval(signalTimer);
+    voiceTurn++;
+    onAir = null;
+    telling++;
     dropVoice();
     if (mixer) { mixer.ctx.close(); mixer = null; }
     if (base) base.stop();
     base = null;
     nativeShare = false;
+    linkDown = false;
+    delete ui.hostStage.dataset.link;
     outgoing = null;
     relayStream(null);
     for (const pc of peers.values()) pc.close();
@@ -432,7 +561,7 @@ export function createHostSession({
     setStage(ui.hostStage, 'idle');
     ui.hostTitle.textContent = 'تو میزبان این اتاقی';
     ui.hostStatus.textContent = 'پخش متوقف شد. هر وقت خواستی دوباره شروع کن.';
-    api.setSharing(false);
+    tell(false);
   }
 
   // -- signaling -----------------------------------------------------------
@@ -466,8 +595,10 @@ export function createHostSession({
       const answer = await pc.createAnswer();
       answer.sdp = quality.tuneOpus(answer.sdp);
       await pc.setLocalDescription(answer);
-      await quality.applyTo(pc, guestId);
+      // The answer first: candidates are already on their way, and mean nothing
+      // to the guest without it.
       api.signal(guestId, 'answer', answer.sdp);
+      await quality.applyTo(pc, guestId);
     } catch (e) {
       pc.close();
       if (peers.get(guestId) === pc) peers.delete(guestId);
@@ -564,7 +695,8 @@ export function createHostSession({
   ui.qualitySelect.addEventListener('change', () => {
     quality.quality = ui.qualitySelect.value;
     onQualityChange(quality.quality); // remembered for the next room
-
+    if (relay) relay.setQuality(BITRATES[quality.quality]);
+    if (nativeShare && nativeAudio.setQuality) nativeAudio.setQuality({ bitrate: Math.min(128000, BITRATES[quality.quality]) }).catch(() => {});
     for (const [guestId, pc] of peers) quality.applyTo(pc, guestId);
   });
 
@@ -577,13 +709,11 @@ export function createHostSession({
   if (canCaptureNativeAudio) {
     ui.startShareBtn.textContent = 'پخش صدای گوشی';
     ui.fileShareText.textContent = 'یا یه فایل صوتی از گوشی';
-    ui.hostPlatformNote.textContent = 'صدای بیشتر اپ‌ها (تلگرام، مرورگر، پادکست‌ها و…) پخش می‌شه. Spotify و SoundCloud روی گوشی اجازه نمی‌دن صداشون گرفته بشه؛ برای اونا همین اتاق رو روی کامپیوتر باز کن و از اونجا پخش کن. اندروید یه بار اجازه می‌خواد؛ فقط صدا فرستاده می‌شه، نه تصویر.';
-    show(ui.hostPlatformNote, true);
+    ui.hostPlatformNote.textContent = 'صدای تلگرام، مرورگر و بیشتر اپ‌ها پخش می‌شه. Spotify و SoundCloud روی گوشی اجازه نمی‌دن؛ برای اونا همین اتاق رو روی کامپیوتر باز کن. فقط صدا فرستاده می‌شه، نه تصویر.';
   } else if (!canCaptureSystemAudio) {
     ui.fileShareLabel.classList.replace('btn-secondary', 'btn-primary');
     ui.fileShareText.textContent = 'یه فایل صوتی از گوشیت پخش کن';
-    ui.hostPlatformNote.textContent = 'مرورگرهای گوشی صدای اپ‌های دیگه (مثل Spotify و SoundCloud) رو نمی‌دن. یه فایل از گوشیت پخش کن، یا همین اتاق رو روی کامپیوتر باز کن و از اونجا هرچی گوش می‌دی رو پخش کن.';
-    show(ui.hostPlatformNote, true);
+    ui.hostPlatformNote.textContent = 'مرورگر گوشی صدای اپ‌های دیگه رو نمی‌ده. برای پخش هرچی گوش می‌دی، همین اتاق رو روی کامپیوتر باز کن.';
   }
   showSharingControls(false);
 
@@ -597,8 +727,9 @@ export function createHostSession({
     handleRelayDemand(count) {
       relayDemand = count || 0;
       if (relay) relay.setDemand(relayDemand);
-      if (nativeShare) nativeAudio.setUploading({ on: relayDemand > 0 }).catch(() => {});
+      if (isSharing()) countHeard();
     },
+    reconcile,
 
     applySettings(settings) {
       if (!settings) return;

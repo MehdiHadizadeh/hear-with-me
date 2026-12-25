@@ -16,8 +16,8 @@ browser, and hosting from an iPhone is limited to a file on the phone.
 
 Hosting works like a desktop host on the screen-off path: the app captures
 playback (`MediaProjection` + `AudioPlaybackCapture`), encodes AAC with
-`MediaCodec` and posts it to the room's relay. Guests hear it a couple of
-seconds late, on any phone, with the screen off. When an app refuses capture,
+`MediaCodec` and sends it to the room's relay over one long connection. Guests
+hear it a few seconds late, on any phone, with the screen off. When an app refuses capture,
 the host page says the share is silent.
 
 ## Getting it

@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Room, QR, relay, preview and limit tests
+      - name: Room, QR, relay, reliability and limit tests
         run: |
           npm install --no-save jsqr@1.4.0
           npm test
@@ -32,6 +32,15 @@ jobs:
           npx playwright install --with-deps chromium
           node test-e2e.js
           node test-relay.js
+          node test-native-host.js
+      # The Android app's uplink, run on this machine's Java through networks
+      # that drop, stall and crawl.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: The phone's uplink on bad networks
+        run: node app/test-uplink.mjs
 
   android:
     name: Android app

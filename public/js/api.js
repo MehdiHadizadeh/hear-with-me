@@ -34,11 +34,17 @@ export function createRoomApi(roomId, identity) {
       return `${scheme}://${window.location.host}${base}/events?${credentials()}`;
     },
 
+    // Where the host's encoder sends its audio, on the server that has one.
+    feedUrl: () => {
+      const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
+      return `${scheme}://${window.location.host}${base}/feed?${credentials()}`;
+    },
+
     // Tells "this room doesn't exist" apart from "the network is flaky":
     // EventSource reports both as a bare error event.
     async info() {
       try {
-        const res = await fetch(base);
+        const res = await fetch(`${base}?clientId=${encodeURIComponent(clientId)}`);
         if (res.status === 404) return { missing: true };
         return res.ok ? await res.json() : null;
       } catch (e) {
@@ -80,8 +86,9 @@ export function createRoomApi(roomId, identity) {
     relayUrl: (token) => `${base}/relay?t=${encodeURIComponent(token)}`,
 
     // The body is audio, so the credentials go in headers.
-    uploadRelayChunk: (generation, seq, bytes) => fetch(`${base}/relay?gen=${generation}&seq=${seq}`, {
+    uploadRelayChunk: (generation, seq, bytes, timeoutMs) => fetch(`${base}/relay?gen=${generation}&seq=${seq}`, {
       method: 'POST',
+      signal: AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined,
       headers: {
         'Content-Type': 'application/octet-stream',
         'X-HWM-Client': clientId,

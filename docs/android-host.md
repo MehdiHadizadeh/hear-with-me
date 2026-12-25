@@ -1,62 +1,75 @@
-# A phone that hosts: the Android app, designed
+# A phone that hosts: the Android app
 
-Status: design only. Nothing here is built yet; the tooling (Android SDK,
-a signing key) was not available when this was written.
+What `app/` does when a phone is the host, why it is built this way, and what is
+still unproven. How to build it: [app/README.md](../app/README.md).
 
 ## Why an app at all
 
-No phone browser hands a page another app's sound: Chrome, Samsung Internet
-and Firefox on Android have no `getDisplayMedia`, and iOS 27's returns video
-only. A phone can host a **file** from the web page today; to host **what is
-playing** (Spotify, YouTube, Telegram voice messages) it needs native code.
+No phone browser hands a page another app's sound: Chrome, Samsung Internet and
+Firefox on Android have no `getDisplayMedia`. A phone browser can host a
+**file**. To host **what is playing** it needs native code, and Android 10 and
+later allow it: `MediaProjection` with `AudioPlaybackCapture`.
 
-Android 10+ allows it: `MediaProjection` plus `AudioPlaybackCapture`.
+## The path
 
-## The shortcut: the app does not need WebRTC
-
-The screen-off path already carries a host's sound through the server as AAC
-(ADTS frames, posted a quarter second at a time). Android encodes AAC in
-hardware with `MediaCodec`, and ADTS is seven bytes of header per frame. So a
-native host can feed the **same relay endpoint** a browser host feeds:
+The page runs in a WebView and stays the interface. Only the sound is native:
 
 ```
-AudioPlaybackCapture ─► AudioRecord (PCM 48k stereo)
-        ─► MediaCodec (AAC-LC, 128 kbps CBR) ─► + ADTS header per frame
-        ─► POST /api/rooms/{code}/relay?gen=…&seq=…   (X-HWM-Client / X-HWM-Secret)
+AudioPlaybackCapture, 48 kHz stereo      CaptureService
+   -> MediaCodec, AAC-LC, 128 kbps
+   -> ADTS frames, a quarter second at a time
+   -> RelayUplink                        one WebSocket to /feed, or POST /relay
+   -> the room -> every guest's <audio>
 ```
 
-Every guest then listens on the screen-off path, about two seconds late,
-playing on a locked phone, crossing networks without UDP. No libwebrtc, no
-signaling code in Kotlin, and no change to any guest or to either server. The
-direct path can come later if anyone misses the lower delay.
-
-## Shape of the app
-
-A **Capacitor** shell around the existing web client:
-
-- The web UI runs unchanged in the WebView: joining, the roster, reactions,
-  the link to share. `public/js/platform.js` is the seam: in the shell it
-  reports `canCaptureSystemAudio = true` and routes "start sharing" to the
-  native plugin instead of `getDisplayMedia`.
-- One native plugin, `SystemAudio`, with `start({ roomId, clientId, secret,
-  origin })`, `stop()`, and events `level` (for the meter) and `ended`.
-- The page calls `/sharing` with `relayFormat: 'aac', source: 'app'` (add
-  `'app'` to `SHARE_SOURCES` and the metrics allowlist), and sets the room to
-  relay-only for its guests.
-
-## What Android will insist on
+There is no WebRTC on this side: every guest of a phone host listens on the
+screen-off path, a few seconds late. The guest's page knows nothing about it.
 
 | | |
 |---|---|
-| Consent | `createScreenCaptureIntent()` every session (Android 14+: a token is single-use). |
-| Foreground service | Types `mediaProjection` **and** `microphone`, started after consent, with a persistent notification. |
-| Screen lock | From Android 15 QPR1 capture stops when the screen locks: the host's screen stays on (a wake lock while sharing). |
-| Silent apps | Apps can refuse capture (`allowAudioPlaybackCapture="false"`). Detect silence and say "this app does not allow its sound to be shared" rather than streaming nothing. |
-| Store | Google Play asks for a demo video of the foreground-service use; an APK or Cafe Bazaar avoids that. |
+| `CaptureService` | The recorder, the encoder, the foreground service and its notification. One `Session` per share. |
+| `RelayUplink` | Getting chunks to the server: what is unconfirmed is sent again, what is too old is dropped. |
+| `WebSocketLink` | A small WebSocket client, so the app needs no library. |
+| `BitrateLadder` | 128, 96, 64, 48 kbps: down when the network cannot carry it, back up after a clean minute. Mirrors `public/shared/bitrate-ladder.js`. |
+| `RoomNews` | Quiet notifications: someone arrived, the share ended. |
+| `SystemAudioPlugin` | The bridge to the page (`public/js/platform.js`). |
 
-## Effort
+## Why the sound used to cut in and out
 
-Roughly two weeks for the relay-only MVP (capture service, AAC framing,
-uploader, plugin bridge), plus a week on real devices: Samsung One UI, Xiaomi
-HyperOS, a Pixel. The worth-it test before starting: whether the counters
-show many people pressing "create room" from a phone.
+Up to 0.7.1 each quarter second was its own HTTP request, two at a time. That
+needs a round trip under half a second; a phone on 4G through a VPN often has
+none. Chunks piled up, a lost one was never sent again, and the listener's
+player threw its buffer away to catch up. From 0.8.0:
+
+- One long connection. The next chunk does not wait for the last one's answer.
+- A chunk stays on the phone until the server confirms it, for up to 5 seconds.
+- A change of network (Wi-Fi to 4G) dials again at once.
+- Guests start with more in hand: a whole block of Chrome's player (32 KB) and
+  a second and a half on top.
+- A network too thin for 128 kbps gets a thinner stream, not a broken one.
+
+`app/test-uplink.mjs` runs these same Java classes on a desktop against six bad
+networks. It needs a JDK, no phone and no SDK.
+
+## What Android insists on
+
+| | |
+|---|---|
+| Consent | Android's own dialog, every time. The token is good for one session. |
+| Foreground service | Types `mediaProjection` and `microphone`, with a notification that stays. |
+| Silent apps | An app can refuse to be captured. What arrives then is silence, so the service measures it and the page says so. |
+| Volume | Capture is taken before the volume keys: the host can turn the phone down without turning the guests down. |
+
+## Not proven yet
+
+None of this has run on a real phone since the rewrite. Before a release, on at
+least one Samsung, one Xiaomi and one Pixel:
+
+1. **A locked screen.** Android 15 QPR1 and later end a projection when the
+   screen locks. The source suggests a projection that only captures sound is
+   exempt; the documentation says otherwise. The page handles both.
+2. **Thirty minutes in a pocket**, on Wi-Fi and on 4G, with a guest listening.
+3. **Walking out of Wi-Fi** while sharing.
+4. **Which apps can be captured**: Telegram, YouTube, SoundCloud, Spotify, Chrome.
+5. **A first install** on Android 13 or later: microphone and notifications are
+   asked for together, once.

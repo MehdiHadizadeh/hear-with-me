@@ -112,6 +112,7 @@ export const ui = Object.freeze({
   sendToSelfBtn: byId('sendToSelfBtn'),
   nameInput: byId('nameInput'),
   receiveQuality: byId('receiveQuality'),
+  receiveQualityRow: byId('receiveQualityRow'),
   wakeLockRow: byId('wakeLockRow'),
   wakeLockToggle: byId('wakeLockToggle'),
   volumeBar: byId('volumeBar'),
@@ -120,6 +121,7 @@ export const ui = Object.freeze({
   backgroundHint: byId('backgroundHint'),
   remoteAudio: byId('remoteAudio'),
   enableAudioOverlay: byId('enableAudioOverlay'),
+  enableAudioText: byId('enableAudioText'),
   enableAudioBtn: byId('enableAudioBtn'),
 });
 

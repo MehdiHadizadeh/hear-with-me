@@ -23,13 +23,10 @@ export function createHostAlerts() {
   // Ask once, from a tap: browsers ignore a permission request that does not
   // follow a gesture, and refuse to ask again after a "no".
   function ask() {
-    if (isNativeApp) {
-      // Android 13+ asks for notifications when sharing starts; asking here
-      // too puts the question in front of someone who only listens-in on
-      // their own room from the phone.
-      if (nativeAudio && nativeAudio.requestAlertPermission) nativeAudio.requestAlertPermission().catch(() => {});
-      return;
-    }
+    // The app asks when sharing starts, along with everything else sharing
+    // needs. Android takes one permission request at a time: a second one, from
+    // the same tap, cancelled the first and answered in its place.
+    if (isNativeApp) return;
     if (!webSupported || Notification.permission !== 'default') return;
     try {
       const result = Notification.requestPermission();

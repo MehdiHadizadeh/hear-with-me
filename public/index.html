@@ -53,6 +53,13 @@
     </header>
 
     <main class="landing">
+      <!-- The Android app's capture goes on without this page. When the page had
+           to be loaded again, this is the way back to the room it plays for. -->
+      <section class="panel resume" id="resume" aria-live="polite" hidden>
+        <p><b>پخشت هنوز روشنه.</b> صدای گوشیت داره به اتاق <span class="ltr" id="resumeCode"></span> می‌ره.</p>
+        <a class="btn btn-secondary" id="resumeLink" href="/">برگشت به اتاق</a>
+      </section>
+
       <!-- The two strands of the mark, drifting at the pace of a slow track.
            This is the product's one signature visual, so it stays. The paths
            run to x=3200, twice the widest visible slice of the viewBox, and
@@ -97,7 +104,7 @@
         <h2 class="section-title" id="howTitle">چطوری کار می‌کنه</h2>
         <ol class="steps">
           <li><span><b>اتاق بساز</b> و لینکش رو برای هرکی خواستی بفرست.</span></li>
-          <li><span><b>تبی که آهنگ توشه رو انتخاب کن</b> و کلید صدا رو روشن کن. روی کامپیوتر، با <span class="ltr">Chrome</span> یا <span class="ltr">Edge</span>.</span></li>
+          <li><span id="howShare"><b>تبی که آهنگ توشه رو انتخاب کن</b> و کلید صدا رو روشن کن. روی کامپیوتر، با <span class="ltr">Chrome</span> یا <span class="ltr">Edge</span>.</span></li>
           <li><span><b>اون همون لحظه می‌شنوه.</b> فقط یه مرورگر لازمه، روی هر گوشی.</span></li>
         </ol>
       </section>
@@ -110,11 +117,11 @@
         </details>
         <details>
           <summary>چقدر اینترنت مصرف می‌کنه؟</summary>
-          <p>برای کسی که گوش می‌ده، با کیفیت معمولی حدود ۵۸ مگابایت در ساعت. با «کم‌مصرف» حدود ۲۹ مگابایت.</p>
+          <p>کسی که با گوشی گوش می‌ده، حداکثر حدود ۵۸ مگابایت در ساعت. اینترنت که ضعیف بشه، خودش کمتر می‌شه. روی «هم‌زمان» با کیفیت بالا تا دو برابر این هم می‌رسه.</p>
         </details>
         <details>
           <summary>اگه گوشی قفل بشه قطع می‌شه؟</summary>
-          <p>نه، اگه «صفحه‌خاموش» رو انتخاب کنی. روی گوشی همین پیش‌فرضه. صدا یکی دو ثانیه دیرتر می‌رسه چون از سرور ما رد می‌شه. «هم‌زمان» بی‌تأخیره ولی صفحه باید روشن بمونه.</p>
+          <p>نه، اگه «صفحه‌خاموش» رو انتخاب کنی. روی گوشی همین پیش‌فرضه. صدا چند ثانیه دیرتر می‌رسه چون از سرور ما رد می‌شه. «هم‌زمان» بی‌تأخیره ولی صفحه باید روشن بمونه.</p>
         </details>
         <details>
           <summary>وصل نمی‌شه، چی کار کنم؟</summary>
@@ -130,7 +137,8 @@
     // What a room code is lives next to the server's own copy of the rule, so
     // this page can never refuse a code the server just handed out.
     import { isValidCode, normalizeCode } from '/shared/room-code.js';
-    import { canCaptureSystemAudio } from '/js/platform.js';
+    import { canCaptureNativeAudio, canCaptureSystemAudio, nativeAudio } from '/js/platform.js';
+    import { keepIdentity } from '/js/identity.js';
     import { report } from '/js/metrics.js';
 
     const createBtn = document.getElementById('createBtn');
@@ -147,6 +155,18 @@
       createBtn.textContent = createLabel;
       toComputerBtn.hidden = false;
       document.getElementById('heroLead').textContent = 'از گوشی می‌تونی یه فایل صوتی پخش کنی. برای پخش بقیه‌ی صداها، لینک رو برای کامپیوترت بفرست.';
+    }
+
+    if (canCaptureNativeAudio) {
+      document.getElementById('heroLead').textContent = 'صدای گوشیت رو با یه لینک، زنده برای هرکی خواستی پخش کن. اون فقط لینک رو باز می‌کنه، حتی با گوشی قفل.';
+      document.getElementById('howShare').innerHTML = '<b>«پخش صدای گوشی» رو بزن</b> و اجازه‌ی اندروید رو بده. بعد برو توی هر اپی که می‌خوای و پخش کن.';
+      nativeAudio.isAvailable().then((phone) => {
+        if (!phone.capturing || !phone.roomId || !phone.secret) return;
+        keepIdentity(phone.roomId, phone);
+        document.getElementById('resumeCode').textContent = phone.roomId;
+        document.getElementById('resumeLink').href = `/r/${phone.roomId}`;
+        document.getElementById('resume').hidden = false;
+      }).catch(() => {});
     }
 
     toComputerBtn.addEventListener('click', async () => {

@@ -47,11 +47,16 @@ function writeDemoTrack(name) {
   let peak = 0;
   for (let n = 0; n < samples.length; n++) {
     const t = n / rate;
+    // A pulse of 100 a minute under slow phrases, so there is something to see
+    // on a time axis too.
+    const beat = Math.exp(-((t * 100 / 60) % 1) * 2.2);
+    const phrase = 0.55 + 0.45 * Math.sin(t * 0.9) * Math.sin(t * 0.37 + 1);
     let v = 0;
     for (const tone of tones) {
       v += tone.weight * (0.55 + 0.45 * Math.sin(2 * Math.PI * tone.pace * t + tone.phase))
         * Math.sin(2 * Math.PI * tone.freq * t);
     }
+    v *= (0.25 + 0.75 * beat) * phrase;
     samples[n] = v;
     if (Math.abs(v) > peak) peak = Math.abs(v);
   }
@@ -84,6 +89,7 @@ function writeDemoTrack(name) {
   });
 
   const browser = await chromium.launch({
+    ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
     args: [
       '--use-fake-device-for-media-stream',
       '--use-fake-ui-for-media-stream',
@@ -159,8 +165,10 @@ function writeDemoTrack(name) {
       { timeout: 15000 },
     );
 
+    // The strip shows the last 15 seconds: let there be that many.
+    await wait(13000);
     // A reaction, so the host shot shows the back channel doing its job.
-    await guestPage.click('.reaction[data-kind="whatsthis"]');
+    await guestPage.click('.reaction[data-kind="love"]');
     await wait(500);
     // Keep the question toast, drop the "arrived" one.
     await hostPage.evaluate(() => { const toasts = document.querySelectorAll('.toast'); if (toasts.length > 1) toasts[0].remove(); });

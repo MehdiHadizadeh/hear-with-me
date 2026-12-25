@@ -23,6 +23,9 @@ export const RELAY_FORMATS = {
   webm: { contentType: 'audio/webm' },
 };
 
+// A format's name arrives in a request; "constructor" is not one.
+export const isRelayFormat = (name) => typeof name === 'string' && Object.hasOwn(RELAY_FORMATS, name);
+
 function concat(parts) {
   let length = 0;
   for (const p of parts) length += p.length;
@@ -32,9 +35,28 @@ function concat(parts) {
   return out;
 }
 
-// How much audio a listener who arrives mid-stream starts with. Less is lower
-// latency; more is a smoother start on a jittery connection.
-const DEFAULT_BACKLOG_MS = 1500;
+// Chrome, and so every Android browser and the app, reads a stream in blocks of
+// 32 KB and plays nothing of a block before all of it is there: two seconds of
+// sound at 128 kbps, four at 64. A listener who starts with less than a block
+// in hand starts exactly when one completes, and then the first late packet is
+// a gap. So nobody starts with less than a block and something to spare.
+export const PLAYER_BLOCK_BYTES = 32 * 1024;
+
+// That something. Less is lower latency; more is a smoother ride on a jittery
+// connection. A phone host's listeners get more of it: that sound crosses a
+// mobile network before it reaches us.
+const DEFAULT_SPARE_MS = 1000;
+const PHONE_HOST_SPARE_MS = 1500;
+export const spareFor = (source, usual = DEFAULT_SPARE_MS) => (source === 'app' ? Math.max(usual, PHONE_HOST_SPARE_MS) : usual);
+
+const USUAL_BYTES_PER_MS = 16;  // 128 kbps, until the stream shows its own rate
+const MAX_CUSHION_MS = 8000;
+const MAX_HOLD_MS = 6000;       // a listener kept waiting this long starts with what there is
+
+// How long to hold the audio that did arrive for a chunk that did not. Long
+// enough for a retried upload to land, shorter than what a listener has
+// buffered, so waiting for it is never what makes them hear a gap.
+const MAX_GAP_MS = 1000;
 
 // -- ADTS (AAC) ---------------------------------------------------------------
 
@@ -42,10 +64,17 @@ const AAC_SAMPLE_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050
 const ADTS_HEADER = 7;
 const MAX_BUFFERED = 1 << 20; // a stream that never syncs is junk, not audio
 
-function aacFramer({ backlogMs }) {
+function aacFramer({ spareMs, blockBytes }) {
   let buffer = new Uint8Array(0);
-  let recent = [];     // the newest frames, about backlogMs of them
+  let recent = [];     // [{ at, bytes }] the newest frames, about cushionMs() of them
+  let recentBytes = 0;
   let frameMs = 1024 / 48; // updated from the first header seen
+
+  // What a new listener should start with, at the rate this stream has now.
+  const cushionMs = () => {
+    const perMs = recent.length ? recentBytes / (recent.length * frameMs) : USUAL_BYTES_PER_MS;
+    return Math.min(MAX_CUSHION_MS, blockBytes / perMs + spareMs);
+  };
 
   const isSync = (b, i) => b[i] === 0xff && (b[i + 1] & 0xf6) === 0xf0;
 
@@ -66,17 +95,34 @@ function aacFramer({ backlogMs }) {
     buffer = buffer.subarray(pos);
     if (buffer.length > MAX_BUFFERED) buffer = new Uint8Array(0);
 
-    recent.push(...frames);
-    const keep = Math.max(1, Math.round(backlogMs / frameMs));
-    if (recent.length > keep) recent = recent.slice(recent.length - keep);
+    const at = Date.now();
+    for (const bytes of frames) { recent.push({ at, bytes }); recentBytes += bytes.length; }
+    const keep = Math.max(1, Math.round(cushionMs() / frameMs));
+    if (recent.length > keep) {
+      recent = recent.slice(recent.length - keep);
+      recentBytes = recent.reduce((n, r) => n + r.bytes.length, 0);
+    }
     return frames;
   }
 
+  // A host stops sending while nobody listens, so what is left here can be from
+  // minutes ago: that is not the last moment, and whoever arrives waits for
+  // live audio instead.
+  const fresh = () => {
+    const oldest = Date.now() - 2 * cushionMs();
+    return recent.filter((r) => r.at >= oldest);
+  };
+
   return {
     push,
+    get cushionMs() { return cushionMs(); },
+    get ready() { return fresh().length >= Math.floor(cushionMs() / frameMs) - 1; },
     // Any frame is a valid place to start.
-    joinPrefix: () => concat(recent),
-    reset() { buffer = new Uint8Array(0); recent = []; },
+    joinPrefix: () => {
+      const frames = fresh();
+      return frames.length ? concat(frames.map((r) => r.bytes)) : null;
+    },
+    reset() { buffer = new Uint8Array(0); recent = []; recentBytes = 0; },
     // A new recording carries on as the same kind of stream: listeners keep
     // their connection through a source switch.
     restartsListeners: false,
@@ -121,7 +167,8 @@ function timecodeElement(ms) {
   return out;
 }
 
-function webmFramer({ backlogMs }) {
+function webmFramer({ spareMs, blockBytes }) {
+  const backlogMs = blockBytes / USUAL_BYTES_PER_MS + spareMs;
   let buffer = new Uint8Array(0);
   let header = [];        // EBML + Segment opening + Info + Tracks
   let headerDone = false;
@@ -183,6 +230,10 @@ function webmFramer({ backlogMs }) {
 
   return {
     push,
+    cushionMs: backlogMs,
+    // What can be handed over goes back no further than the current cluster, so
+    // there is nothing to wait for beyond the header.
+    get ready() { return headerDone; },
     // The header, a Cluster opened for this listener at the current
     // cluster's timecode, and the last moment of blocks. Null until the
     // recording has produced a header at all.
@@ -196,9 +247,9 @@ function webmFramer({ backlogMs }) {
   };
 }
 
-export function createFramer(format, { backlogMs = DEFAULT_BACKLOG_MS } = {}) {
-  if (format === 'aac') return aacFramer({ backlogMs });
-  if (format === 'webm') return webmFramer({ backlogMs });
+export function createFramer(format, { spareMs = DEFAULT_SPARE_MS, blockBytes = PLAYER_BLOCK_BYTES } = {}) {
+  if (format === 'aac') return aacFramer({ spareMs, blockBytes });
+  if (format === 'webm') return webmFramer({ spareMs, blockBytes });
   throw new Error(`unknown relay format: ${format}`);
 }
 
@@ -227,14 +278,15 @@ export function keepFresh(queue, format, now = Date.now()) {
 
 // Listeners are `{ write(Uint8Array), end() }`. The servers wrap whatever they
 // have — a Node response, a TransformStream writer — in that shape.
-export function createRelay({ onDemandChange = () => {}, backlogMs, maxPending = 20 } = {}) {
+export function createRelay({ onDemandChange = () => {}, spareMs, blockBytes, maxPending = 20, maxGapMs = MAX_GAP_MS } = {}) {
   let format = null;
   let framer = null;
   let generation = null;
   let nextSeq = 0;
-  let pending = new Map(); // seq -> bytes, for uploads that overtook each other
+  let pending = new Map(); // seq -> { bytes, at }, for uploads that overtook each other
+  let spare = spareMs;
   const listeners = new Set();
-  const waiting = new Set(); // listeners still owed their join prefix
+  const waiting = new Map(); // listeners still owed their join prefix -> since when
 
   function endListeners() {
     for (const l of listeners) { try { l.end(); } catch (e) { /* gone */ } }
@@ -246,12 +298,14 @@ export function createRelay({ onDemandChange = () => {}, backlogMs, maxPending =
     if (units.length) {
       for (const l of listeners) if (!waiting.has(l)) for (const u of units) l.write(u);
     }
-    if (waiting.size) {
-      const prefix = framer.joinPrefix();
-      if (prefix) {
-        for (const l of waiting) l.write(prefix);
-        waiting.clear();
-      }
+    if (!waiting.size) return;
+    const { ready } = framer;
+    const prefix = framer.joinPrefix();
+    if (!prefix) return;
+    for (const [l, since] of waiting) {
+      if (!ready && Date.now() - since < MAX_HOLD_MS) continue;
+      l.write(prefix);
+      waiting.delete(l);
     }
   }
 
@@ -259,15 +313,18 @@ export function createRelay({ onDemandChange = () => {}, backlogMs, maxPending =
     get format() { return format; },
     get demand() { return listeners.size; },
     get listeners() { return listeners; },
+    // What the next listener will start with; their player tries to keep it.
+    get cushionMs() { return framer ? framer.cushionMs : 0; },
 
     // The host says up front what it will send, so the page can tell an
     // iPhone that a WebM stream is not for it before it tries.
-    setFormat(next) {
+    setFormat(next, options = {}) {
+      if (options.spareMs) spare = options.spareMs;
       if (next === format) return;
       const had = listeners.size;
       endListeners();
-      format = RELAY_FORMATS[next] ? next : null;
-      framer = format ? createFramer(format, { backlogMs }) : null;
+      format = isRelayFormat(next) ? next : null;
+      framer = format ? createFramer(format, { spareMs: spare, blockBytes }) : null;
       generation = null;
       nextSeq = 0;
       pending = new Map();
@@ -285,7 +342,9 @@ export function createRelay({ onDemandChange = () => {}, backlogMs, maxPending =
       if (gen !== generation) {
         const restarted = generation !== null;
         generation = gen;
-        nextSeq = 0;
+        // Far into its count, the host was already sending before this server
+        // knew the room (a deploy, a restart): take it from here.
+        nextSeq = seq > maxPending ? seq : 0;
         pending = new Map();
         if (restarted && framer.restartsListeners) {
           framer.reset();
@@ -296,26 +355,31 @@ export function createRelay({ onDemandChange = () => {}, backlogMs, maxPending =
         }
       }
       if (seq < nextSeq) return 'duplicate';
-      pending.set(seq, bytes);
-      if (pending.size > maxPending) {
-        // A chunk is lost for good. Skip ahead instead of stalling forever;
-        // the framer resyncs on the next unit it recognises.
+      const now = Date.now();
+      pending.set(seq, { bytes, at: now });
+      // A chunk that is lost for good must not hold up the ones behind it: the
+      // framer resyncs on the next unit it recognises, and a listener loses a
+      // quarter second instead of hearing everything stop.
+      const waitedEnough = () => pending.size > maxPending
+        || now - Math.min(...[...pending.values()].map((p) => p.at)) >= maxGapMs;
+      for (;;) {
+        while (pending.has(nextSeq)) {
+          const next = pending.get(nextSeq);
+          pending.delete(nextSeq);
+          nextSeq++;
+          deliver(framer.push(next.bytes));
+        }
+        if (!pending.size || !waitedEnough()) break;
         nextSeq = Math.min(...pending.keys());
-      }
-      while (pending.has(nextSeq)) {
-        const next = pending.get(nextSeq);
-        pending.delete(nextSeq);
-        nextSeq++;
-        deliver(framer.push(next));
       }
       return null;
     },
 
     addListener(listener) {
       listeners.add(listener);
-      const prefix = framer && framer.joinPrefix();
+      const prefix = framer && framer.ready && framer.joinPrefix();
       if (prefix) listener.write(prefix);
-      else waiting.add(listener);
+      else waiting.set(listener, Date.now());
       onDemandChange(listeners.size);
     },
 
