@@ -6,6 +6,16 @@
 
 const byId = (id) => document.getElementById(id);
 
+// A row of radios, read and set as one value.
+function choice(name) {
+  const radios = [...document.querySelectorAll(`input[name="${name}"]`)];
+  return {
+    get value() { return (radios.find((r) => r.checked) || {}).value; },
+    set value(value) { for (const r of radios) r.checked = r.value === value; },
+    onChange(f) { for (const r of radios) r.addEventListener('change', f); },
+  };
+}
+
 export const ui = Object.freeze({
   // header and status
   roomShell: byId('roomShell'),
@@ -70,14 +80,20 @@ export const ui = Object.freeze({
   micRow: byId('micRow'),
   micToggle: byId('micToggle'),
   micText: byId('micText'),
+  micHint: byId('micHint'),
   nowPlayingField: byId('nowPlayingField'),
   switchSourceBtn: byId('switchSourceBtn'),
   stopShareBtn: byId('stopShareBtn'),
   nowPlayingInput: byId('nowPlayingInput'),
   nowPlayingBtn: byId('nowPlayingBtn'),
-  qualitySelect: byId('qualitySelect'),
+  hostMeterHint: byId('hostMeterHint'),
+  quality: choice('quality'),
+  qualityHint: byId('qualityHint'),
+  oneAppRow: byId('oneAppRow'),
+  oneAppToggle: byId('oneAppToggle'),
   lockToggle: byId('lockToggle'),
   handOverToggle: byId('handOverToggle'),
+  directOnlyRow: byId('directOnlyRow'),
   directOnlyToggle: byId('directOnlyToggle'),
   membersBox: byId('membersBox'),
   memberList: byId('memberList'),
@@ -111,7 +127,8 @@ export const ui = Object.freeze({
   hostFromPhoneLink: byId('hostFromPhoneLink'),
   sendToSelfBtn: byId('sendToSelfBtn'),
   nameInput: byId('nameInput'),
-  receiveQuality: byId('receiveQuality'),
+  receiveQuality: choice('receiveQuality'),
+  receiveQualityHint: byId('receiveQualityHint'),
   receiveQualityRow: byId('receiveQualityRow'),
   wakeLockRow: byId('wakeLockRow'),
   wakeLockToggle: byId('wakeLockToggle'),

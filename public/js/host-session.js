@@ -46,6 +46,7 @@ const TELL_AGAIN_MS = 1000;     // the room missed the news: again, and slower e
 const TELL_AGAIN_MAX_MS = 8000;
 
 const NAME_DEBOUNCE_MS = 600;
+const EXPLAINED_MS = 12000;
 
 const AudioCtx = window.AudioContext || window.webkitAudioContext;
 
@@ -118,13 +119,17 @@ export function createHostSession({
   }
 
   async function startNativeShare() {
-    ui.hostStatus.textContent = 'اندروید چند تا اجازه می‌خواد. آخرش «شروع» رو بزن.';
+    const oneApp = ui.oneAppToggle.checked;
+    ui.hostStatus.textContent = oneApp
+      ? 'توی پنجره‌ی اندروید «یک برنامه» رو بزن و اپی رو انتخاب کن که آهنگ توشه.'
+      : 'اندروید چند تا اجازه می‌خواد. آخرش «شروع» رو بزن.';
     try {
       await nativeAudio.startCapture({
         origin: window.location.origin,
         roomId: api.roomId,
         ...api.nativeCredentials(),
         bitrate: Math.min(128000, BITRATES[quality.quality]),
+        oneApp,
       });
     } catch (e) {
       const [title, sub] = {
@@ -357,11 +362,13 @@ export function createHostSession({
   }
 
   function updateMicLabel() {
-    ui.micText.textContent = base
-      ? 'صدای خودم هم پخش بشه (با هدفون، وگرنه مهمان‌ها اکو می‌شنون)'
+    const [name, hint] = base
+      ? ['صدای خودم هم پخش بشه', 'با هدفون، وگرنه مهمان‌ها اکو می‌شنون.']
       : voice
-        ? 'میکروفون روشنه و مهمان‌ها صدات رو می‌شنون. هر وقت خواستی آهنگ رو هم انتخاب کن.'
-        : 'با میکروفون حرف بزنم';
+        ? ['میکروفون روشنه', 'مهمان‌ها صدات رو می‌شنون. هر وقت خواستی آهنگ رو هم انتخاب کن.']
+        : ['با میکروفون حرف بزنم', ''];
+    ui.micText.textContent = name;
+    ui.micHint.textContent = hint;
   }
 
   // -- the signal check ------------------------------------------------------
@@ -422,11 +429,22 @@ export function createHostSession({
   const hearing = () => [...peers.values()].filter((pc) => pc.connectionState === 'connected').length + relayDemand;
   const heardText = () => (heardBy === 0 ? 'هنوز کسی گوش نمی‌ده. لینک رو بفرست.'
     : heardBy === 1 ? 'یک نفر داره می‌شنوه.' : `${faDigits(heardBy)} نفر دارن می‌شنون.`);
+  // The two halves of the strip are explained during the first share, until the
+  // lower one has had its colour for a moment; after that it speaks for itself.
+  let explaining = !prefs.sharedBefore();
+  function explainStrip() {
+    if (!explaining) return;
+    show(ui.hostMeterHint, true, '');
+    if (heardBy === 0) return;
+    explaining = false;
+    setTimeout(() => show(ui.hostMeterHint, false), EXPLAINED_MS);
+  }
   function countHeard() {
     const now = hearing();
     meter.setHeard(now > 0);
     if (now === heardBy) return;
     heardBy = now;
+    explainStrip();
     if (base && ui.hostStage.dataset.state === 'live' && !quiet && !linkDown) ui.hostStatus.textContent = heardText();
   }
 
@@ -434,6 +452,7 @@ export function createHostSession({
     quiet = false;
     delete ui.hostStage.dataset.link;
     countHeard();
+    explainStrip();
     prefs.setSharedBefore();
     setStage(ui.hostStage, 'live');
     ui.hostTitle.textContent = base ? 'زنده: داری پخش می‌کنی' : 'زنده: صدات می‌ره';
@@ -462,6 +481,8 @@ export function createHostSession({
     show(ui.micRow, !nativeShare && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), 'flex');
     show(ui.hostRehearsal, picking && canCaptureSystemAudio && !canCaptureNativeAudio);
     show(ui.fileControls, !!base && base.kind === 'file', 'flex');
+    // What the phone's apps play has no other way out than the server.
+    show(ui.directOnlyRow, !nativeShare, 'flex');
     updateMicLabel();
   }
 
@@ -691,9 +712,19 @@ export function createHostSession({
     nameTimer = setTimeout(() => api.setName(ui.hostNameInput.value), NAME_DEBOUNCE_MS);
   });
 
-  ui.qualitySelect.value = quality.quality;
-  ui.qualitySelect.addEventListener('change', () => {
-    quality.quality = ui.qualitySelect.value;
+  // What an app plays goes out through the server, which carries 128 at most.
+  const QUALITY_HINTS = {
+    high: canCaptureNativeAudio
+      ? 'صدای اپ‌ها حداکثر با ۱۲۸ کیلوبیت می‌ره، فایل با ۲۵۶.'
+      : '۲۵۶ کیلوبیت. به مهمانی که با گوشی گوش می‌ده حداکثر ۱۲۸ می‌رسه.',
+    normal: '۱۲۸ کیلوبیت.',
+    low: '۶۴ کیلوبیت، برای وقتی که اینترنت تو یا مهمان ضعیفه.',
+  };
+  const showQuality = () => { ui.quality.value = quality.quality; ui.qualityHint.textContent = QUALITY_HINTS[quality.quality]; };
+  showQuality();
+  ui.quality.onChange(() => {
+    quality.quality = ui.quality.value;
+    showQuality();
     onQualityChange(quality.quality); // remembered for the next room
     if (relay) relay.setQuality(BITRATES[quality.quality]);
     if (nativeShare && nativeAudio.setQuality) nativeAudio.setQuality({ bitrate: Math.min(128000, BITRATES[quality.quality]) }).catch(() => {});
@@ -703,6 +734,18 @@ export function createHostSession({
   // The rehearsal opens by itself the first time; after a share has worked
   // once, it waits behind its summary line.
   ui.hostRehearsal.open = !prefs.sharedBefore();
+
+  // Android hides notifications from a capture of the whole screen, and not from
+  // a capture of one app; the sound is that of every app either way. An app
+  // older than this cannot ask for it and does not say it can.
+  if (canCaptureNativeAudio) {
+    ui.oneAppToggle.checked = prefs.oneApp();
+    ui.oneAppToggle.addEventListener('change', () => prefs.setOneApp(ui.oneAppToggle.checked));
+    nativeAudio.isAvailable().then(({ oneApp }) => {
+      show(ui.oneAppRow, !!oneApp, 'flex');
+      if (!oneApp) ui.oneAppToggle.checked = false;
+    }, () => {});
+  }
 
   // A phone can only play a file of its own into the room; say so plainly
   // instead of offering a button that fails after a permission prompt.

@@ -137,6 +137,7 @@ function writeDemoTrack(name) {
     await hostPage.goto(`${base}/r/${roomId}`);
     await hostPage.waitForSelector('#hostCard', { state: 'visible' });
     await hostPage.fill('#hostNameInput', 'مهدی');
+    await hostPage.evaluate(() => document.activeElement.blur());
 
     // The guest, on the phone they are always holding.
     const guestPage = await (await browser.newContext({

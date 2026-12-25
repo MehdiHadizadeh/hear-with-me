@@ -164,7 +164,7 @@ export function createGuestSession({
     ui.modeDirect.checked = mode !== 'relay' || !relayOk;
     show(ui.modeChoice, relayOk && directAvailable);
     // The server sends everyone the same stream; only a direct one can be thinner.
-    show(ui.receiveQualityRow, ui.modeDirect.checked && directAvailable, 'flex');
+    show(ui.receiveQualityRow, ui.modeDirect.checked && directAvailable, 'grid');
   }
 
   // -- shared life cycle ------------------------------------------------------
@@ -593,10 +593,13 @@ export function createGuestSession({
 
   // -- preferences the guest owns ---------------------------------------------
 
-  ui.receiveQuality.value = receiveCap;
-  ui.receiveQuality.addEventListener('change', () => {
+  const RECEIVE_HINTS = { auto: 'هرچی میزبان بفرسته.', mid: 'حداکثر ۱۲۸ کیلوبیت.', low: 'حداکثر ۶۴ کیلوبیت، برای اینترنت ضعیف یا حجم کم.' };
+  const showReceiveCap = () => { ui.receiveQuality.value = receiveCap; ui.receiveQualityHint.textContent = RECEIVE_HINTS[receiveCap]; };
+  showReceiveCap();
+  ui.receiveQuality.onChange(() => {
     receiveCap = ui.receiveQuality.value in RECEIVE_CAPS ? ui.receiveQuality.value : 'auto';
     prefs.setReceiveCap(receiveCap);
+    showReceiveCap();
     sendReceiveCap();
   });
 

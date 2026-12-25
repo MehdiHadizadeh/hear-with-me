@@ -90,6 +90,7 @@ public class SystemAudioPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("available", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q);
         result.put("sdk", Build.VERSION.SDK_INT);
+        result.put("oneApp", Build.VERSION.SDK_INT >= 34);
         CaptureService.Host host = CaptureService.host;
         result.put("capturing", host != null);
         if (host != null) {
@@ -101,7 +102,7 @@ public class SystemAudioPlugin extends Plugin {
     }
 
     /**
-     * Start sharing. Needs { origin, roomId, clientId, secret }, takes { bitrate }.
+     * Start sharing. Needs { origin, roomId, clientId, secret }, takes { bitrate, oneApp }.
      * Resolves once sound is being captured; rejects with "unsupported", "denied" (the
      * person said no at any step) or "failed" (the phone could not).
      */
@@ -142,11 +143,14 @@ public class SystemAudioPlugin extends Plugin {
     private void askForProjection(PluginCall call) {
         MediaProjectionManager manager =
             (MediaProjectionManager) getContext().getSystemService(Context.MEDIA_PROJECTION_SERVICE);
-        // From Android 14 the person may pick a single app, and then only that app is
-        // heard: the first time they change players, the room goes silent.
-        Intent ask = Build.VERSION.SDK_INT >= 34
-            ? manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-            : manager.createScreenCaptureIntent();
+        // While the whole screen is captured, Android 15+ hides what notifications say. A
+        // capture of one app is spared that (SystemUI's SensitiveNotificationProtection-
+        // Controller), and playback capture does not look at which app was picked, so the
+        // sound is the same. It is one more thing to choose, so only for who asks.
+        Intent ask = Build.VERSION.SDK_INT < 34 ? manager.createScreenCaptureIntent()
+            : manager.createScreenCaptureIntent(Boolean.TRUE.equals(call.getBoolean("oneApp", false))
+                ? MediaProjectionConfig.createConfigForUserChoice()
+                : MediaProjectionConfig.createConfigForDefaultDisplay());
         startActivityForResult(call, ask, "afterProjection");
     }
 

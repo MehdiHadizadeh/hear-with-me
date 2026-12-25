@@ -58,6 +58,7 @@ networks. It needs a JDK, no phone and no SDK.
 | Consent | Android's own dialog, every time. The token is good for one session. |
 | Foreground service | Types `mediaProjection` and `microphone`, with a notification that stays. |
 | Silent apps | An app can refuse to be captured. What arrives then is silence, so the service measures it and the page says so. |
+| Notifications | Android 15+ hides what notifications say while the whole screen is captured. A capture of one app is spared that, and the sound is still every app's, because playback capture has no filter by the chosen app. So the host can ask for one app (`oneApp`, Android 14+, off by default), and the room's own notifications are marked public. A phone's own "hide while recording" setting is a different thing, and only the person can turn it off. |
 | Volume | Capture is taken before the volume keys: the host can turn the phone down without turning the guests down. |
 
 ## Not proven yet
@@ -70,6 +71,8 @@ least one Samsung, one Xiaomi and one Pixel:
    exempt; the documentation says otherwise. The page handles both.
 2. **Thirty minutes in a pocket**, on Wi-Fi and on 4G, with a guest listening.
 3. **Walking out of Wi-Fi** while sharing.
-4. **Which apps can be captured**: Telegram, YouTube, SoundCloud, Spotify, Chrome.
-5. **A first install** on Android 13 or later: microphone and notifications are
+4. **Notifications with "one app"**: that they show, and that the sound goes on
+   when the host moves to another app or closes the chosen one.
+5. **Which apps can be captured**: Telegram, YouTube, SoundCloud, Spotify, Chrome.
+6. **A first install** on Android 13 or later: microphone and notifications are
    asked for together, once.

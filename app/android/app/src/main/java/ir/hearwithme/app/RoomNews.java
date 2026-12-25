@@ -48,6 +48,9 @@ final class RoomNews {
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                // Android 15+ hides private notifications while the screen is captured, which
+                // is exactly when these are posted.
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .build());
         } catch (SecurityException e) {

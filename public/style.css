@@ -28,8 +28,8 @@
 }
 
 :root {
-  /* Native controls (checkboxes, the select popup, the scrollbar) are painted
-     by the browser, and without this they come out light on a dark page. */
+  /* Native controls (the volume slider, the scrollbar) are painted by the
+     browser, and without this they come out light on a dark page. */
   color-scheme: dark;
 
   /* ground */
@@ -377,7 +377,7 @@ input[type="text"] {
   transition: border-color .18s var(--ease);
 }
 input[type="text"]:focus { border-color: var(--signal); }
-input[type="text"]:focus-visible, .select:focus-visible { outline-offset: 0; }
+input[type="text"]:focus-visible { outline-offset: 0; }
 input::placeholder { color: var(--faint); opacity: 1; }
 
 .row { display: flex; gap: 10px; }
@@ -397,27 +397,59 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
 .field-error { display: none; color: var(--alert-text); font-size: 14px; margin-top: 10px; }
 .field-error.show { display: block; }
 
-.select {
-  font: inherit;
-  font-size: 16px;
-  color: var(--text);
-  background: var(--field);
-  border: 1px solid var(--line);
+/* A short answer with its question inside the frame, so the field ends where
+   the buttons under it end. */
+.inset-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-inline-start: 14px;
   border-radius: var(--r-control);
-  padding: 8px 14px;
-  padding-inline-end: 38px;
-  min-height: 48px;
-  cursor: pointer;
-  max-width: 100%;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%239BA5C0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: left 14px center;
-  background-size: 12px 8px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  cursor: text;
   transition: border-color .18s var(--ease);
 }
-.select:hover { border-color: var(--line-strong); }
+.inset-field > span { flex: none; font-size: 14px; color: var(--muted); }
+.inset-field input[type="text"] { flex: 1; min-width: 0; min-height: 50px; padding-inline-start: 0; border: 0; background: none; outline: none; }
+.inset-field:hover { border-color: var(--line-strong); }
+.inset-field:focus-within { border-color: var(--signal); outline: 2px solid var(--signal); }
 
+/* One of a few: all of them in sight, the chosen one lit. Radios underneath, so
+   the arrow keys work. */
+.segmented { display: grid; }
+.segmented legend { padding: 0; margin-bottom: 8px; }
+.segments {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--r-control);
+  border: 1px solid var(--line);
+  background: var(--field);
+}
+.segments label { position: relative; }
+.segments input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.segments span {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+  transition: background-color .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease);
+}
+.segments input:hover + span { color: var(--text); }
+.segments input:checked + span { background: var(--panel-3); border-color: var(--signal); color: var(--text); }
+.segments input:focus-visible + span { outline: 2px solid var(--signal); outline-offset: 1px; }
+.segmented .tool-hint { margin-top: 8px; }
+
+/* What takes effect the moment it is touched is a switch: the name, what it
+   does, and the switch at the end of the line. */
 .toggle, .choice {
   display: flex;
   align-items: flex-start;
@@ -429,7 +461,35 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
   min-height: 44px;
   padding-block: 6px;
 }
-.toggle input, .choice input {
+.toggle { align-items: center; justify-content: space-between; gap: 16px; }
+.toggle-words b { display: block; font-size: 15px; font-weight: 600; color: var(--text); }
+.toggle-words span { display: block; font-size: 13px; color: var(--muted); text-wrap: pretty; }
+.toggle input {
+  flex: none;
+  width: 46px;
+  height: 28px;
+  margin: 0;
+  appearance: none;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  border-radius: 999px;
+  border: 1.5px solid var(--faint);
+  background: var(--field);
+  cursor: pointer;
+  transition: background-color .18s var(--ease), border-color .18s var(--ease);
+}
+.toggle input::before {
+  content: "";
+  width: 17px; height: 17px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform .18s var(--ease), background-color .18s var(--ease);
+}
+.toggle input:checked { background: var(--signal-fill); border-color: var(--signal-fill); }
+.toggle input:checked::before { background: var(--on-signal); transform: translateX(-18px); }
+.toggle:hover input:not(:checked) { border-color: var(--muted); }
+.choice input {
   flex: none;
   width: 22px;
   height: 22px;
@@ -439,24 +499,20 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
   place-items: center;
   background: var(--field);
   border: 1.5px solid var(--faint);
-  border-radius: 6px;
+  border-radius: 50%;
   cursor: pointer;
-  transition: background-color .18s var(--ease), border-color .18s var(--ease);
+  transition: border-color .18s var(--ease);
 }
-.toggle:hover input:not(:checked), .choice:hover input:not(:checked):not(:disabled) { border-color: var(--muted); }
-.toggle input:checked { background: var(--signal-fill); border-color: var(--signal-fill); }
-.toggle input:checked::before {
-  content: "";
-  width: 11px; height: 6px;
-  border: solid var(--on-signal);
-  border-width: 0 0 2.5px 2.5px;
-  transform: translateY(-1.5px) rotate(-45deg);
-}
-.choice input { border-radius: 50%; }
+.choice:hover input:not(:checked):not(:disabled) { border-color: var(--muted); }
 .choice input:checked { border-color: var(--signal); }
 .choice input:checked::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--signal); }
 .choice input:disabled { opacity: .45; cursor: not-allowed; }
-@media (forced-colors: active) { .toggle input, .choice input, .select { appearance: auto; } }
+@media (forced-colors: active) {
+  .toggle input, .choice input { appearance: auto; }
+  .toggle input { width: 22px; }
+  .toggle input::before { content: none; }
+  .segments input:checked + span { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}
 .choice b { color: var(--text); font-weight: 700; margin-inline-end: 4px; }
 
 /* -------------------------------------------------------------- room header */
@@ -830,10 +886,8 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
 .field + .field { margin-top: 16px; }
 .field .tool-hint { margin-top: 0; }
 
-.tool-row.name-row input[type="text"] { max-width: none; }
-.share-row { margin-top: 14px; display: flex; gap: 10px; }
-.share-row #shareBtn { flex: 1; font-size: 16px; min-height: 48px; }
-.share-row #qrBtn { min-height: 48px; }
+.share-row { margin-top: 10px; display: flex; gap: 10px; }
+.share-row #shareBtn { flex: 1; font-size: 16px; }
 .share-row #qrBtn { flex: none; }
 
 /* Shown at a size a phone camera can lock onto from across a room. */
@@ -916,9 +970,10 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
   border-radius: var(--r-panel);
 }
 .drawer > summary:hover { color: var(--text); }
-.drawer > .tools { padding: 4px 20px 20px; display: grid; gap: 12px; }
-.tool-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.tool-row input[type="text"] { flex: 1; min-width: 0; max-width: 60%; }
+.drawer > .tools { padding: 4px 20px 20px; display: grid; gap: 16px; }
+.switches { display: grid; }
+.switches > .toggle { padding-block: 12px; border-top: 1px solid var(--line-soft); }
+.switches > .toggle:last-child { padding-bottom: 0; }
 .mode-choice { display: grid; gap: 4px; }
 .mode-choice legend { padding: 0; margin-bottom: 4px; }
 
@@ -1079,8 +1134,6 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
   .head-end { gap: 6px; }
   .code-plate { gap: 6px; padding-inline-start: 10px; }
   .shell { padding-inline: 14px; }
-  .tool-row { flex-direction: column; align-items: stretch; gap: 6px; }
-  .tool-row input[type="text"] { max-width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

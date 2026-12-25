@@ -56,12 +56,13 @@ try {
   let capture = null;       // what the phone is sharing, or null
   let refuseWith = null;    // how it answers the next start
   let quality = null;
+  let oneApp = false;       // whether this app can ask for one app instead of the whole screen
   const phone = async (page) => {
     await page.exposeFunction('phoneState', (what, args) => {
       if (what === 'start') { if (refuseWith) { const r = refuseWith; refuseWith = null; return r; } capture = args; return null; }
       if (what === 'stop') { capture = null; return null; }
       if (what === 'quality') { quality = args.bitrate; return null; }
-      return { available: true, sdk: 36, capturing: !!capture, ...(capture ? { roomId: capture.roomId, clientId: capture.clientId, secret: capture.secret } : {}) };
+      return { available: true, sdk: 36, ...(oneApp ? { oneApp } : {}), capturing: !!capture, ...(capture ? { roomId: capture.roomId, clientId: capture.clientId, secret: capture.secret } : {}) };
     });
     await page.addInitScript(fakeApp);
   };
@@ -110,7 +111,8 @@ try {
   check('while the gap stays where it was', (await page.locator('#hostMeter span.gap').count()) > 0);
 
   await page.locator('#roomSettings summary').click();
-  await page.selectOption('#qualitySelect', 'low');
+  check('an app from before one-app sharing is not offered it', await page.locator('#oneAppRow').isHidden() && !capture.oneApp);
+  await page.locator('.segments label', { has: page.locator('input[name="quality"][value="low"]') }).click();
   check('the quality choice reaches the phone', await until(() => quality === 64000), quality);
 
   await page.reload();
@@ -120,6 +122,7 @@ try {
   await page.close();
   const next = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
   next.on('pageerror', (e) => errors.push(e.message));
+  oneApp = true;
   await phone(next);
   await next.goto(base);
   check('a new page offers the way back to the running share', await until(() => next.locator('#resume').isVisible()) && (await next.textContent('#resumeCode')) === code);
@@ -130,6 +133,18 @@ try {
   await next.evaluate(() => window.__say('captureState', { state: 'stopped', detail: 'projection-ended' }));
   check('a share the phone ended says why', await until(async () => /اندروید/.test(await next.textContent('#noticeText'))) && await next.locator('#startShareBtn').isVisible());
   check('and the room stops waiting for it', await until(async () => !(await roomSays())));
+
+  // Notifications stay on screen only while one app is captured, not all of it.
+  await next.locator('#roomSettings summary').click();
+  check('the way to keep notifications is offered, and off', await until(() => next.locator('#oneAppRow').isVisible()) && !(await next.isChecked('#oneAppToggle')));
+  await next.click('#oneAppToggle');
+  await next.click('#startShareBtn');
+  check('and is asked of the phone', await until(() => !!capture && capture.oneApp === true), capture);
+  check('direct only is not offered for what only the server can carry', await until(() => next.locator('#directOnlyRow').isHidden()));
+  await next.click('#stopShareBtn');
+  await until(() => !capture);
+  await next.reload();
+  check('the choice is remembered', await until(() => next.locator('#oneAppToggle').isChecked()));
   check('no errors on the page', errors.length === 0, errors);
 } catch (e) {
   failures++;

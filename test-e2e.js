@@ -203,7 +203,7 @@ function waitForServer(url, isGone, tries = 30) {
     // request has to narrow that one stream and leave the other at full rate.
     // The guest's settings live in a drawer that stays shut until wanted.
     await guestPage.click('#guestDrawer > summary');
-    await guestPage.selectOption('#receiveQuality', 'low');
+    await guestPage.locator('.segments label', { has: guestPage.locator('input[name="receiveQuality"][value="low"]') }).click();
     await hostPage.waitForTimeout(1200);
     const bitrates = await hostPage.evaluate(async () => {
       const out = [];

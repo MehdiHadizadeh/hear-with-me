@@ -11,6 +11,7 @@ const KEYS = {
   name: 'hwm-name',
   listenMode: 'hwm-listen-mode',
   sharedBefore: 'hwm-shared-before',
+  oneApp: 'hwm-one-app',
 };
 
 function read(key, fallback) {
@@ -62,4 +63,9 @@ export const prefs = {
   // rehearsal of Chrome's picker stops opening by itself after that.
   sharedBefore: () => read(KEYS.sharedBefore, '') === '1',
   setSharedBefore: () => write(KEYS.sharedBefore, '1'),
+
+  // The Android app: ask to capture one app instead of the whole screen, so the
+  // phone goes on showing notifications.
+  oneApp: () => read(KEYS.oneApp, '') === '1',
+  setOneApp: (on) => write(KEYS.oneApp, on ? '1' : '0'),
 };

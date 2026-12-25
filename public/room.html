@@ -186,7 +186,8 @@
           <div class="livebox" id="hostLiveBox" style="display:none;">
             <div class="live-row">
               <span class="elapsed" id="hostElapsed">۰:۰۰</span>
-              <span class="live-hint" id="hostMeterHint">نیمه‌ی بالا صدای توئه. نیمه‌ی پایین وقتی رنگ می‌گیره که یکی داره می‌شنوه.</span>
+              <!-- Once, during the first share from this browser. -->
+              <span class="live-hint" id="hostMeterHint" style="display:none;">نیمه‌ی بالا صدای توئه. نیمه‌ی پایین وقتی رنگ می‌گیره که یکی داره می‌شنوه.</span>
             </div>
 
             <!-- A file playing from this device: the host is its player. -->
@@ -222,8 +223,8 @@
           <button class="btn btn-secondary" id="switchSourceBtn" type="button" style="display:none;">تعویض منبع صدا</button>
           <button class="btn btn-ghost btn-stop" id="stopShareBtn" type="button" style="display:none;">توقف پخش</button>
           <label class="toggle" id="micRow" style="display:none;">
-            <input type="checkbox" id="micToggle" />
-            <span id="micText">با میکروفون حرف بزنم</span>
+            <span class="toggle-words"><b id="micText">با میکروفون حرف بزنم</b> <span id="micHint"></span></span>
+            <input type="checkbox" role="switch" id="micToggle" aria-labelledby="micText" aria-describedby="micHint" />
           </label>
         </div>
         <p class="note note-stacked" id="hostPlatformNote" style="display:none;"></p>
@@ -231,10 +232,10 @@
 
       <aside class="host-side">
         <div class="panel">
-          <div class="tool-row name-row">
-            <label class="tool-label" for="hostNameInput">اسمت</label>
+          <label class="inset-field">
+            <span>اسمت</span>
             <input type="text" id="hostNameInput" maxlength="24" placeholder="توی پیش‌نمایش لینک میاد" autocomplete="nickname" />
-          </div>
+          </label>
 
           <div class="share-row">
             <button class="btn btn-primary" id="shareBtn" type="button">فرستادن لینک دعوت</button>
@@ -266,27 +267,36 @@
         <details class="panel drawer" id="roomSettings">
           <summary>تنظیمات اتاق</summary>
           <div class="tools">
-            <div class="tool-row">
-              <label class="tool-label" for="qualitySelect">کیفیت صدا</label>
-              <select id="qualitySelect" class="select">
-                <option value="high">بالا (۲۵۶ کیلوبیت)</option>
-                <option value="normal">معمولی (۱۲۸ کیلوبیت)</option>
-                <option value="low">کم‌مصرف (۶۴ کیلوبیت)</option>
-              </select>
+            <!-- Three short answers: all of them on screen beats a list to open. -->
+            <fieldset class="segmented" aria-describedby="qualityHint">
+              <legend class="tool-label">کیفیت صدا</legend>
+              <div class="segments">
+                <label><input type="radio" name="quality" value="high" /><span>بالا</span></label>
+                <label><input type="radio" name="quality" value="normal" /><span>معمولی</span></label>
+                <label><input type="radio" name="quality" value="low" /><span>کم‌مصرف</span></label>
+              </div>
+              <p class="tool-hint" id="qualityHint" aria-live="polite"></p>
+            </fieldset>
+
+            <div class="switches">
+              <!-- The Android app only, where the phone can do it (js/host-session.js). -->
+              <label class="toggle" id="oneAppRow" style="display:none;">
+                <span class="toggle-words"><b id="oneAppName">نوتیف‌هام بیان</b> <span id="oneAppHint">اگه گوشیت موقع پخش قایمشون می‌کنه، اینو روشن کن. موقع شروع «یک برنامه» رو بزن و اپی رو انتخاب کن که آهنگ توشه.</span></span>
+                <input type="checkbox" role="switch" id="oneAppToggle" aria-labelledby="oneAppName" aria-describedby="oneAppHint" />
+              </label>
+              <label class="toggle">
+                <span class="toggle-words"><b id="lockName">قفل اتاق</b> <span id="lockHint">کسی جز افراد فعلی نمی‌تونه وارد بشه.</span></span>
+                <input type="checkbox" role="switch" id="lockToggle" aria-labelledby="lockName" aria-describedby="lockHint" />
+              </label>
+              <label class="toggle">
+                <span class="toggle-words"><b id="handOverName">سپردن میزبانی</b> <span id="handOverHint">وقتی بری، نفر بعدی میزبان می‌شه. خاموش باشه، اتاق بسته می‌شه.</span></span>
+                <input type="checkbox" role="switch" id="handOverToggle" aria-labelledby="handOverName" aria-describedby="handOverHint" />
+              </label>
+              <label class="toggle" id="directOnlyRow">
+                <span class="toggle-words"><b id="directOnlyName">فقط مستقیم</b> <span id="directOnlyHint">صدا از سرور رد نمی‌شه. با گوشی قفل نمی‌شه گوش داد و بعضی شبکه‌ها وصل نمی‌شن.</span></span>
+                <input type="checkbox" role="switch" id="directOnlyToggle" aria-labelledby="directOnlyName" aria-describedby="directOnlyHint" />
+              </label>
             </div>
-            <p class="tool-hint">مهمانی که با گوشی گوش می‌ده حداکثر ۱۲۸ کیلوبیت می‌گیره. «کم‌مصرف» برای وقتیه که اینترنت تو یا مهمان ضعیفه.</p>
-            <label class="toggle">
-              <input type="checkbox" id="lockToggle" />
-              <span>قفل اتاق: کسی جز افراد فعلی نمی‌تونه وارد بشه</span>
-            </label>
-            <label class="toggle">
-              <input type="checkbox" id="handOverToggle" />
-              <span>با رفتن من، میزبانی به نفر بعدی برسه. وگرنه اتاق بسته می‌شه.</span>
-            </label>
-            <label class="toggle">
-              <input type="checkbox" id="directOnlyToggle" />
-              <span>فقط مستقیم: صدا از سرور رد نشه. مهمانی که گوشیش قفله نمی‌شنوه و بعضی شبکه‌ها وصل نمی‌شن.</span>
-            </label>
           </div>
         </details>
       </aside>
@@ -390,10 +400,10 @@
       <details class="panel drawer" id="guestDrawer">
         <summary>تنظیمات</summary>
         <div class="tools">
-          <div class="tool-row">
-            <label class="tool-label" for="nameInput">اسمت</label>
+          <label class="inset-field">
+            <span>اسمت</span>
             <input type="text" id="nameInput" maxlength="24" autocomplete="nickname" />
-          </div>
+          </label>
           <p class="tool-hint">میزبان اسمت رو کنار واکنش‌هات می‌بینه. اگه ننویسی «مهمان ۱» می‌شی.</p>
 
           <fieldset class="mode-choice" id="modeChoice">
@@ -408,18 +418,19 @@
             </label>
           </fieldset>
 
-          <div class="tool-row" id="receiveQualityRow">
-            <label class="tool-label" for="receiveQuality">کیفیت صدا</label>
-            <select id="receiveQuality" class="select">
-              <option value="auto">هرچی میزبان بفرسته</option>
-              <option value="mid">حداکثر ۱۲۸ کیلوبیت</option>
-              <option value="low">حداکثر ۶۴ کیلوبیت</option>
-            </select>
-          </div>
+          <fieldset class="segmented" id="receiveQualityRow" aria-describedby="receiveQualityHint">
+            <legend class="tool-label">کیفیت صدا</legend>
+            <div class="segments">
+              <label><input type="radio" name="receiveQuality" value="auto" /><span>خودکار</span></label>
+              <label><input type="radio" name="receiveQuality" value="mid" /><span>معمولی</span></label>
+              <label><input type="radio" name="receiveQuality" value="low" /><span>کم‌مصرف</span></label>
+            </div>
+            <p class="tool-hint" id="receiveQualityHint" aria-live="polite"></p>
+          </fieldset>
 
           <label class="toggle" id="wakeLockRow" style="display:none;">
-            <input type="checkbox" id="wakeLockToggle" />
-            <span>صفحه روشن بمونه (برای حالت هم‌زمان)</span>
+            <span class="toggle-words"><b id="wakeLockName">صفحه روشن بمونه</b> <span id="wakeLockHint">حالت هم‌زمان با خاموش شدن صفحه قطع می‌شه.</span></span>
+            <input type="checkbox" role="switch" id="wakeLockToggle" aria-labelledby="wakeLockName" aria-describedby="wakeLockHint" />
           </label>
 
           <button class="btn btn-ghost" id="guestShareBtn" type="button">یکی دیگه رو هم دعوت کن</button>
