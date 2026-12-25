@@ -26,7 +26,7 @@ Every push builds the APK in GitHub Actions (`.github/workflows/app.yml`):
 the `android-apk` artifact, or the APK attached to a release. Install it
 directly (allow "install unknown apps" for your browser or file manager).
 Builds from `main` and version tags open hearwithme.ir; builds from other
-branches open the staging deployment.
+branches open the same live server by its `workers.dev` address.
 
 Files are named after the version: `HearWithMe-0.6.2.apk` from a release tag,
 `HearWithMe-0.6.2-dev21.apk` from any other build.

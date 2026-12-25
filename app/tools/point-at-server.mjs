@@ -1,8 +1,8 @@
 // Points the app at the right server for this build, before `cap sync`.
 //
 //   main and version tags  → https://hearwithme.ir (the live site)
-//   anything else          → the staging deployment, which carries the
-//                            branch's server changes the live site does not
+//   anything else          → the same live Worker by its workers.dev name,
+//                            which opens where the .ir name is filtered
 //
 // Override with HWM_SERVER_URL. Used by .github/workflows/app.yml.
 import fs from 'node:fs';
@@ -11,11 +11,11 @@ import { fileURLToPath } from 'node:url';
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIVE = 'https://hearwithme.ir';
-const STAGING = 'https://hear-with-me-staging.mehdihadizadeh-k.workers.dev';
+const LIVE_WORKER = 'https://hear-with-me.mehdihadizadeh-k.workers.dev';
 
 const ref = process.env.GITHUB_REF || '';
 const live = ref === 'refs/heads/main' || ref.startsWith('refs/tags/v');
-const url = process.env.HWM_SERVER_URL || (live ? LIVE : STAGING);
+const url = process.env.HWM_SERVER_URL || (live ? LIVE : LIVE_WORKER);
 
 const configPath = path.join(APP, 'capacitor.config.json');
 const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
