@@ -19,7 +19,7 @@ import { show, ui } from './js/dom.js';
 import { faDigits } from './js/format.js';
 import { prefs } from './js/prefs.js';
 import { isTouchDevice } from './js/platform.js';
-import { loadIdentity } from './js/identity.js';
+import { loadIdentity, rememberRole } from './js/identity.js';
 import { createRoomApi } from './js/api.js';
 import { createRoomEvents } from './js/room-events.js';
 import { createLevelMeter } from './js/audio-meter.js';
@@ -85,7 +85,7 @@ const guest = createGuestSession({
 });
 
 setupInvite({ ui, roomId, notices });
-const endCard = createEndCard({ ui, notices });
+const endCard = createEndCard({ ui });
 
 let isHost = false;
 let sharingNow = false;
@@ -97,10 +97,36 @@ let hostName = '';
 // Which half of the room we are
 // ---------------------------------------------------------------------------
 
+// The page opens on the skeleton of the room and leaves by this card: on a slow
+// connection both take seconds, and a page that looks the same after a tap
+// looks broken. `sub` is said at once; without one, "slow" is said in a while.
+function showLoading(title, sub) {
+  show(ui.skeleton, false);
+  show(ui.hostCard, false);
+  show(ui.guestCard, false);
+  notices.hideNotice();
+  ui.loadingTitle.textContent = title;
+  if (sub) ui.loadingSub.textContent = sub;
+  ui.roomShell.style.removeProperty('--waited'); // a wait of its own
+  ui.loadingSub.classList.toggle('slow-line', !sub);
+  ui.roomShell.classList.remove('is-entering');
+  ui.roomShell.classList.add('is-loading');
+  show(ui.loadingCard, true);
+}
+
+function hideLoading() {
+  ui.roomShell.classList.remove('is-entering', 'is-loading');
+  show(ui.skeleton, false);
+  show(ui.loadingCard, false);
+}
+
 // The header is the host's instrument panel and the guest's title card: a
 // guest has no use for a copy button or a count of listeners, so those go.
 function showRole(asHost) {
+  if (asHost !== isHost) closeLeaveDialog(); // it was asking the other question
   isHost = asHost;
+  hideLoading();
+  rememberRole(roomId, asHost);
   show(ui.hostCard, asHost, 'grid');
   show(ui.guestCard, !asHost);
   ui.roomShell.classList.toggle('is-host', asHost);
@@ -177,6 +203,8 @@ ui.moreReactionsBtn.addEventListener('click', () => setProblemsOpen(ui.moreReact
 // now either stale or, for a room that never existed, an invitation to a dead
 // link — so the dead end keeps only the code that failed.
 function showDeadEnd(title, sub) {
+  hideLoading();
+  closeLeaveDialog();
   show(ui.hostCard, false);
   show(ui.guestCard, false);
   ui.notFoundTitle.textContent = title;
@@ -210,14 +238,19 @@ function endRoom(title, sub) {
   ui.connectionText.textContent = 'اتاق تمام شد';
 }
 
-// Leaving from the header. A guest just goes, and can come back by the same
-// link. The host is asked first: for them it ends the room for everyone, or
-// hands it on if they chose that in the settings.
+// Leaving from the header, by the button or by the mark, which goes home. Both
+// sit where a thumb lands by accident, so everyone is asked first. For a guest
+// it costs their place in a locked room and nothing else; for the host it ends
+// the room for everyone, or hands it on if they chose that in the settings.
 //
 // Whatever goes wrong tearing things down, the page still leaves: a leave
 // button that stops halfway is a room you cannot get out of.
+const willHandOver = () => ui.handOverToggle.checked && guestCount > 0;
+
 function leaveRoom() {
   terminated = true;
+  rememberRole(roomId, false);
+  showLoading(isHost && !willHandOver() ? 'در حال بستن اتاق...' : 'در حال خروج از اتاق...');
   api.leave();
   for (const step of [() => events.close(), () => host.endRoom(), () => guest.endRoom(), () => wakeLock.release()]) {
     try { step(); } catch (e) { /* keep going */ }
@@ -225,17 +258,37 @@ function leaveRoom() {
   window.location.replace('/');
 }
 
-ui.leaveBtn.addEventListener('click', () => {
-  if (!isHost || !ui.leaveDialog.showModal) { leaveRoom(); return; }
-  const handOver = ui.handOverToggle.checked && guestCount > 0;
-  ui.leaveDialogTitle.textContent = handOver ? 'میزبانی رو می‌سپری و می‌ری؟' : 'اتاق بسته بشه؟';
-  ui.leaveDialogSub.textContent = handOver
-    ? 'پخش قطع می‌شه و میزبانی به نفر بعدی می‌رسه.'
-    : guestCount > 0
-      ? `پخش برای ${faDigits(guestCount)} نفر قطع می‌شه و اتاق بسته می‌شه. لینکش دیگه کار نمی‌کنه.`
-      : 'اتاق بسته می‌شه و لینکش دیگه کار نمی‌کنه.';
-  ui.leaveConfirmBtn.textContent = handOver ? 'سپردن و خروج' : 'بستن اتاق و خروج';
+function leaveQuestion() {
+  if (!isHost) {
+    return ['از اتاق می‌ری بیرون؟', ui.lockToggle.checked
+      ? 'در اتاق قفله. تا میزبان بازش نکنه، نمی‌تونی برگردی.'
+      : 'هر وقت خواستی، با همین لینک می‌تونی برگردی.', 'خروج از اتاق'];
+  }
+  if (willHandOver()) return ['میزبانی رو می‌سپری و می‌ری؟', 'پخش قطع می‌شه و میزبانی به نفر بعدی می‌رسه.', 'سپردن و خروج'];
+  return ['اتاق بسته بشه؟', guestCount > 0
+    ? `پخش برای ${faDigits(guestCount)} نفر قطع می‌شه و اتاق بسته می‌شه. لینکش دیگه کار نمی‌کنه.`
+    : 'اتاق بسته می‌شه و لینکش دیگه کار نمی‌کنه.', 'بستن اتاق و خروج'];
+}
+
+function askToLeave() {
+  if (!ui.leaveDialog.showModal) { leaveRoom(); return; }
+  const [title, sub, yes] = leaveQuestion();
+  ui.leaveDialogTitle.textContent = title;
+  ui.leaveDialogSub.textContent = sub;
+  ui.leaveConfirmBtn.textContent = yes;
+  ui.leaveConfirmBtn.classList.toggle('btn-danger', isHost); // red is for what cannot be undone
   try { ui.leaveDialog.showModal(); } catch (e) { leaveRoom(); }
+}
+
+function closeLeaveDialog() {
+  if (ui.leaveDialog.open) ui.leaveDialog.close();
+}
+
+ui.leaveBtn.addEventListener('click', askToLeave);
+ui.brandLink.addEventListener('click', (e) => {
+  if (!joined || terminated || e.ctrlKey || e.metaKey || e.shiftKey) return; // not in a room, or a new tab
+  e.preventDefault();
+  askToLeave();
 });
 // Explicit handlers rather than the form's returnValue, which some older
 // phone browsers never set.
@@ -294,8 +347,8 @@ events.on('sharing-stopped', () => {
 });
 
 events.on('now-playing', ({ text }) => {
-  if (isHost) ui.nowPlayingInput.value = text;
-  else guest.renderNowPlaying(text);
+  // Not back into the host's own field: they may have typed on since.
+  if (!isHost) guest.renderNowPlaying(text);
 });
 
 events.on('signal', ({ from, type, payload }) => {
@@ -411,7 +464,8 @@ events.onError(async () => {
     endRoom('در اتاق قفله', 'میزبان ورود آدم جدید رو بسته. ازش بخواه قفل رو باز کنه.');
     ui.connectionText.textContent = 'اتاق قفله';
   } else {
-    notices.showError('اتصال به سرور برقرار نشد. صفحه رو دوباره باز کن.');
+    // Holding places for a room that may not come would be a promise.
+    showLoading('هنوز به اتاق وصل نشدیم', 'داریم دوباره امتحان می‌کنیم. اینترنتت رو چک کن، یا VPN رو روشن کن و صفحه رو دوباره باز کن.');
   }
 });
 

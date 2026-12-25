@@ -29,3 +29,18 @@ export function loadIdentity(roomId) {
 export function keepIdentity(roomId, { clientId, secret }) {
   try { sessionStorage.setItem(keyFor(roomId), JSON.stringify({ clientId, secret })); } catch (e) { /* private mode */ }
 }
+
+// The room this tab hosts, so the page can hold the host's places while it
+// loads (the first script in room.html reads it).
+export function rememberRole(roomId, hosting) {
+  try {
+    if (hosting) sessionStorage.setItem('hwm-hosting', roomId);
+    else sessionStorage.removeItem('hwm-hosting');
+  } catch (e) { /* private mode: the guest's places, then */ }
+}
+
+// When the landing page put the room's shape up, so that the room's own page
+// carries on from there instead of starting the wait over.
+export function rememberWait() {
+  try { sessionStorage.setItem('hwm-waiting-since', String(Date.now())); } catch (e) { /* private mode */ }
+}

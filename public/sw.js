@@ -7,7 +7,7 @@
 // network-first (a stale room page is worse than a slow one); fonts and icons
 // go cache-first.
 
-const SHELL = 'hwm-shell-v2';
+const SHELL = 'hwm-shell-v3';
 const OFFLINE = '/offline.html';
 const PRECACHE = [OFFLINE, '/style.css', '/fonts/Vazirmatn.woff2', '/favicon.svg', '/icon-192.png'];
 

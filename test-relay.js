@@ -200,7 +200,7 @@ const waitLive = (page, ms = 20000) => page.waitForFunction(
     const p2 = await probe(g2);
     check(p2.path === 'relay' && loud(p2), 'it fell back to the relay and hears sound');
     const fallbackNote = await g2.textContent('#noticeText');
-    check(fallbackNote.includes('اتصال مستقیم برقرار نشد'), 'and it says why, with the VPN hint');
+    check(fallbackNote.includes('اتصال مستقیم برقرار نشد'), 'and it says why, and that the sound is later');
 
     // -- a phone: the first tap, and screen-off by default -----------------
     const phone = await open(`${BASE}/r/${roomId}`, { mobile: true });

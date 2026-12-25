@@ -81,13 +81,8 @@
         <h1 class="hero-title">هرچی می‌شنوی، <em>اونم</em> بشنوه.</h1>
         <p class="hero-lead" id="heroLead">صدای کامپیوترت رو با یه لینک، زنده برای هرکی خواستی پخش کن. اون فقط لینک رو باز می‌کنه، حتی با گوشی قفل.</p>
 
-        <div class="intro-actions">
-          <button class="btn btn-primary" id="createBtn" type="button">ساخت اتاق</button>
-          <!-- A phone cannot share another app's sound, so the second door on a
-               phone is taking this to a computer. -->
-          <button class="btn btn-ghost" id="toComputerBtn" type="button" hidden>لینک رو برای کامپیوترم بفرست</button>
-        </div>
-        <p class="note">بدون نصب و بدون حساب. صدا هیچ‌جا ذخیره نمی‌شه.</p>
+        <button class="btn btn-primary intro-start" id="createBtn" type="button">ساخت اتاق</button>
+        <p class="field-error" id="createError" role="alert"></p>
       </section>
 
       <section class="panel join" aria-labelledby="joinLabel">
@@ -111,50 +106,107 @@
 
       <section class="faq" aria-labelledby="faqTitle">
         <h2 class="section-title" id="faqTitle">سؤال‌های رایج</h2>
-        <details>
-          <summary>با آیفون می‌شه؟</summary>
-          <p>برای شنیدن بله، توی مرورگر آیفون (Safari). اپ لازم نیست و اپ آیفون هم نداریم. برای پخش از آیفون فقط می‌شه یه فایل از خود گوشی رو پخش کرد، چون مرورگر موبایل اجازه نمی‌ده صدای اپ‌های دیگه فرستاده بشه.</p>
-        </details>
-        <details>
-          <summary>چقدر اینترنت مصرف می‌کنه؟</summary>
-          <p>کسی که با گوشی گوش می‌ده، حداکثر حدود ۵۸ مگابایت در ساعت. اینترنت که ضعیف بشه، خودش کمتر می‌شه. روی «هم‌زمان» با کیفیت بالا تا دو برابر این هم می‌رسه.</p>
-        </details>
-        <details>
-          <summary>اگه گوشی قفل بشه قطع می‌شه؟</summary>
-          <p>نه، اگه «صفحه‌خاموش» رو انتخاب کنی. روی گوشی همین پیش‌فرضه. صدا چند ثانیه دیرتر می‌رسه چون از سرور ما رد می‌شه. «هم‌زمان» بی‌تأخیره ولی صفحه باید روشن بمونه.</p>
-        </details>
-        <details>
-          <summary>وصل نمی‌شه، چی کار کنم؟</summary>
-          <p>اگه VPN روشنه، خاموشش کن یا این سایت رو ازش مستثنا کن. اگه اتصال مستقیم برقرار نشه، صدا خودکار از راه سرور می‌رسه.</p>
-        </details>
+        <!-- Two columns of their own on a computer: opening an answer moves only
+             what is under it. -->
+        <div class="faq-columns">
+          <div class="faq-column">
+            <details>
+              <summary>با آیفون می‌شه؟</summary>
+              <p>برای شنیدن بله، توی مرورگر آیفون (Safari). اپ لازم نیست و اپ آیفون هم نداریم. برای پخش از آیفون فقط می‌شه یه فایل از خود گوشی رو پخش کرد، چون مرورگر موبایل اجازه نمی‌ده صدای اپ‌های دیگه فرستاده بشه.</p>
+            </details>
+            <details>
+              <summary>چقدر اینترنت مصرف می‌کنه؟</summary>
+              <p>کسی که با گوشی گوش می‌ده، حداکثر حدود ۵۸ مگابایت در ساعت. اینترنت که ضعیف بشه، خودش کمتر می‌شه. روی «هم‌زمان» با کیفیت بالا تا دو برابر این هم می‌رسه.</p>
+            </details>
+          </div>
+          <div class="faq-column">
+            <details>
+              <summary>اگه گوشی قفل بشه قطع می‌شه؟</summary>
+              <p>نه، اگه «صفحه‌خاموش» رو انتخاب کنی. روی گوشی همین پیش‌فرضه. صدا چند ثانیه دیرتر می‌رسه چون از سرور ما رد می‌شه. «هم‌زمان» بی‌تأخیره ولی صفحه باید روشن بمونه.</p>
+            </details>
+            <details>
+              <summary>وصل نمی‌شه، چی کار کنم؟</summary>
+              <p>VPN رو روشن کن و صفحه رو دوباره باز کن. اگه روشنه و باز وصل نمی‌شه، سرورش رو عوض کن.</p>
+            </details>
+          </div>
+        </div>
       </section>
     </main>
 
-    <footer class="footer-note"><span lang="en">Hear With Me</span> · همین صدا، همین لحظه.</footer>
+    <footer class="footer-note"><span lang="en">Hear With Me</span> · همین صدا، همین لحظه. صدا هیچ‌جا ذخیره نمی‌شه.</footer>
   </div>
+
+  <!-- The room's shape, for the wait after "make a room" and "enter". The main
+       part is room.html's own, to the letter; test-reliability.js checks it.
+       The code is never seen: it gives its box the width of an average one. -->
+  <template id="roomShape">
+    <div class="shell room-shell is-entering">
+      <header class="room-head">
+        <div class="head-end" aria-hidden="true">
+          <div class="code-plate"><span class="label">کد اتاق</span><span class="room-code">LAHEQR</span><span class="icon-btn"></span></div>
+          <span class="leave-btn"><svg viewBox="0 0 24 24"></svg><span class="leave-text">خروج</span></span>
+        </div>
+      </header>
+
+      <main class="skeleton" id="skeleton" aria-busy="true">
+        <h1 class="sr-only">در حال ورود به اتاق...</h1>
+        <div class="for-guest" aria-hidden="true">
+          <i class="sk sk-who"></i>
+          <div class="panel guest-main">
+            <div class="sk-stage"><i class="sk sk-glyph"></i><i class="sk sk-title"></i><i class="sk sk-line"></i></div>
+            <div class="sk-gate"><i class="sk sk-btn sk-main"></i><i class="sk sk-line"></i><i class="sk sk-word"></i></div>
+          </div>
+          <div class="panel sk-shelf"><i class="sk sk-word"></i></div>
+        </div>
+        <div class="for-host" aria-hidden="true">
+          <div class="status-row"><i class="sk sk-pill"></i><i class="sk sk-pill"></i></div>
+          <div class="host-layout">
+            <div class="panel">
+              <div class="sk-stage"><i class="sk sk-glyph"></i><i class="sk sk-title"></i><i class="sk sk-line"></i></div>
+              <div class="sk-steps">
+                <i class="sk sk-word"></i>
+                <div class="sk-step"><i class="sk"></i><i class="sk"></i></div>
+                <div class="sk-step"><i class="sk"></i><i class="sk"></i></div>
+                <div class="sk-step"><i class="sk"></i><i class="sk"></i></div>
+              </div>
+              <div class="sk-actions">
+                <i class="sk sk-btn sk-main"></i>
+                <i class="sk sk-btn sk-second"></i>
+                <div class="sk-switch"><i class="sk sk-word"></i><i class="sk"></i></div>
+                <div class="sk-note"><i class="sk"></i><i class="sk sk-line"></i></div>
+              </div>
+            </div>
+            <div class="host-side">
+              <div class="panel"><i class="sk sk-btn"></i><div class="share-row"><i class="sk sk-btn"></i><i class="sk sk-btn sk-short"></i></div></div>
+              <div class="panel sk-shelf"><i class="sk sk-word"></i></div>
+            </div>
+          </div>
+        </div>
+        <div class="toasts"><p class="toast slow-line">اینترنتت کنده. یه کم صبر کن.</p></div>
+      </main>
+
+      <footer class="footer-note">همین صدا، همین لحظه. صدا هیچ‌جا ذخیره نمی‌شه.</footer>
+    </div>
+  </template>
 
   <script type="module">
     // What a room code is lives next to the server's own copy of the rule, so
     // this page can never refuse a code the server just handed out.
     import { isValidCode, normalizeCode } from '/shared/room-code.js';
     import { canCaptureNativeAudio, canCaptureSystemAudio, nativeAudio } from '/js/platform.js';
-    import { keepIdentity } from '/js/identity.js';
-    import { report } from '/js/metrics.js';
+    import { keepIdentity, rememberRole, rememberWait } from '/js/identity.js';
+    import { prefs } from '/js/prefs.js';
 
     const createBtn = document.getElementById('createBtn');
-    const toComputerBtn = document.getElementById('toComputerBtn');
+    const createError = document.getElementById('createError');
     const joinBtn = document.getElementById('joinBtn');
     const joinInput = document.getElementById('joinInput');
     const joinError = document.getElementById('joinError');
-    const createLabel = canCaptureSystemAudio ? 'ساخت اتاق' : 'ساخت اتاق و پخش یه فایل از گوشی';
-    const fromRef = new URLSearchParams(window.location.search).has('ref');
 
-    // On a phone, say what a phone can actually host, and offer the way to a
-    // computer for everything else.
+    // On a phone, say what a phone can actually host, and where the rest works.
     if (!canCaptureSystemAudio) {
-      createBtn.textContent = createLabel;
-      toComputerBtn.hidden = false;
-      document.getElementById('heroLead').textContent = 'از گوشی می‌تونی یه فایل صوتی پخش کنی. برای پخش بقیه‌ی صداها، لینک رو برای کامپیوترت بفرست.';
+      createBtn.textContent = 'ساخت اتاق و پخش یه فایل از گوشی';
+      document.getElementById('heroLead').textContent = 'از گوشی می‌تونی یه فایل صوتی پخش کنی. برای پخش بقیه‌ی صداها، همین سایت رو توی کامپیوترت باز کن.';
     }
 
     if (canCaptureNativeAudio) {
@@ -163,48 +215,99 @@
       nativeAudio.isAvailable().then((phone) => {
         if (!phone.capturing || !phone.roomId || !phone.secret) return;
         keepIdentity(phone.roomId, phone);
+        rememberRole(phone.roomId, true);
         document.getElementById('resumeCode').textContent = phone.roomId;
         document.getElementById('resumeLink').href = `/r/${phone.roomId}`;
         document.getElementById('resume').hidden = false;
       }).catch(() => {});
     }
 
-    toComputerBtn.addEventListener('click', async () => {
-      report('send-to-self');
-      const url = window.location.origin + '/?ref=self';
-      if (navigator.share) {
-        try { await navigator.share({ title: 'Hear With Me', text: 'روی کامپیوتر بازش کن', url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
-      }
-      try {
-        await navigator.clipboard.writeText(url);
-        toComputerBtn.textContent = 'لینک کپی شد';
-      } catch (e) {
-        showJoinError('کپی نشد. آدرس رو از نوار مرورگر بردار و برای کامپیوترت بفرست.');
-      }
-    });
-
-    function showJoinError(message) {
-      joinError.textContent = message;
-      joinError.classList.toggle('show', !!message);
+    function showError(el, message) {
+      el.textContent = message;
+      el.classList.toggle('show', !!message);
     }
 
+    // A button that is waiting for the network says so and turns away further
+    // taps. It is left waiting while the next page loads: on a slow connection
+    // that is the longer half of the wait.
+    const CREATE_TIMEOUT_MS = 30000;
+    const waiting = new Map();
+    const isBusy = (button) => waiting.has(button);
+    function setBusy(button, label) {
+      if (!isBusy(button)) waiting.set(button, button.textContent);
+      button.textContent = label;
+      button.setAttribute('aria-busy', 'true');
+    }
+    function setIdle(button) {
+      if (!isBusy(button)) return;
+      button.textContent = waiting.get(button);
+      button.removeAttribute('aria-busy');
+      waiting.delete(button);
+    }
+
+    // The page after this one is a room, and its shape is known: past the first
+    // moment, the wait is spent looking at that instead of at a button. A quick
+    // connection is in the room before this shows.
+    const SHAPE_AFTER_MS = 250;
+    const landing = document.querySelector('.shell--landing');
+    const brand = landing.querySelector('.brand');
+    let shape = null;
+    let shapeTimer = null;
+    let scrolledTo = 0;
+    function showShapeSoon(role, code) {
+      clearTimeout(shapeTimer);
+      shapeTimer = setTimeout(() => {
+        shape = document.getElementById('roomShape').content.firstElementChild.cloneNode(true);
+        shape.classList.add(role);
+        shape.classList.toggle('is-first-share', !prefs.sharedBefore());
+        if (code) shape.querySelector('.room-code').textContent = code;
+        // Moved, not copied: two copies of its gradients would share their ids.
+        shape.querySelector('.room-head').prepend(brand);
+        scrolledTo = window.scrollY;
+        landing.style.display = 'none';
+        landing.after(shape);
+        window.scrollTo(0, 0);
+        rememberWait();
+      }, SHAPE_AFTER_MS);
+    }
+    function hideShape() {
+      clearTimeout(shapeTimer);
+      if (!shape) return;
+      landing.querySelector('.site-head').append(brand);
+      shape.remove();
+      shape = null;
+      landing.style.display = '';
+      window.scrollTo(0, scrolledTo);
+    }
+
+    // Back from the room, the browser may hand over this page as it was left.
+    window.addEventListener('pageshow', (e) => {
+      if (!e.persisted) return;
+      hideShape();
+      [createBtn, joinBtn].forEach(setIdle);
+    });
+
     createBtn.addEventListener('click', async () => {
-      createBtn.disabled = true;
-      createBtn.textContent = 'در حال ساخت...';
-      showJoinError('');
+      if (isBusy(createBtn)) return;
+      setBusy(createBtn, 'در حال ساخت اتاق...');
+      showShapeSoon('is-host');
+      showError(createError, '');
       try {
-        const res = await fetch('/api/rooms', { method: 'POST' });
+        const res = await fetch('/api/rooms', {
+          method: 'POST',
+          signal: AbortSignal.timeout ? AbortSignal.timeout(CREATE_TIMEOUT_MS) : undefined,
+        });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
           throw new Error(body.error || 'failed');
         }
         const data = await res.json();
-        if (fromRef) report('room-from-ref');
+        rememberRole(data.roomId, true);
         window.location.href = `/r/${data.roomId}`;
       } catch (e) {
-        createBtn.disabled = false;
-        createBtn.textContent = createLabel;
-        showJoinError(e.message === 'rate-limited'
+        hideShape();
+        setIdle(createBtn);
+        showError(createError, e.message === 'rate-limited'
           ? 'پشت سر هم زیاد اتاق ساختی. چند دقیقه صبر کن.'
           : e.message === 'server-full'
             ? 'الان سرور شلوغه. چند دقیقه‌ی دیگه دوباره امتحان کن.'
@@ -213,15 +316,18 @@
     });
 
     joinBtn.addEventListener('click', () => {
+      if (isBusy(joinBtn)) return;
       const code = normalizeCode(joinInput.value);
-      if (!code) return showJoinError('کد اتاق رو بنویس.');
+      if (!code) return showError(joinError, 'کد اتاق رو بنویس.');
       if (!isValidCode(code)) {
-        return showJoinError('این کد درست نیست. کد اتاق شش‌حرفیه. می‌تونی کل لینک دعوت رو هم همین‌جا بچسبونی.');
+        return showError(joinError, 'این کد درست نیست. کد اتاق شش‌حرفیه. می‌تونی کل لینک دعوت رو هم همین‌جا بچسبونی.');
       }
+      setBusy(joinBtn, 'ورود');
+      showShapeSoon('is-guest', code);
       window.location.href = `/r/${code}`;
     });
 
-    joinInput.addEventListener('input', () => showJoinError(''));
+    joinInput.addEventListener('input', () => showError(joinError, ''));
     joinInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinBtn.click(); });
 
     if ('serviceWorker' in navigator) {

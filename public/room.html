@@ -69,7 +69,7 @@
   <link rel="modulepreload" href="/js/end-card.js" />
 </head>
 <body>
-  <div class="shell room-shell" id="roomShell">
+  <div class="shell room-shell is-guest is-entering" id="roomShell">
     <header class="room-head">
       <!-- The lockup stays at every width: on a phone it is the only place a
            guest learns what they just opened. -->
@@ -115,13 +115,33 @@
       </div>
     </header>
 
-    <!-- Leaving as the host ends the room for everyone, so it is asked once. -->
+    <!-- Before anything is drawn: a tab that hosts this room gets the host's
+         places held, everyone else the guest's. The code gives its box a size. -->
+    <script>
+      {
+        const code = decodeURIComponent(location.pathname.split('/').pop()).toUpperCase();
+        document.getElementById('roomCode').textContent = code;
+        try {
+          const hosting = sessionStorage.getItem('hwm-hosting') === code;
+          const shell = document.getElementById('roomShell');
+          shell.classList.toggle('is-host', hosting);
+          shell.classList.toggle('is-guest', !hosting);
+          shell.classList.toggle('is-first-share', localStorage.getItem('hwm-shared-before') !== '1');
+          // The landing page may have been showing this shape already.
+          const waited = Date.now() - Number(sessionStorage.getItem('hwm-waiting-since'));
+          sessionStorage.removeItem('hwm-waiting-since');
+          if (waited < 60000) shell.style.setProperty('--waited', `${-waited}ms`);
+        } catch (e) { /* storage is shut: the guest's places */ }
+      }
+    </script>
+
+    <!-- Leaving is asked once, of everyone; app.js words it for who is asked. -->
     <dialog class="leave-dialog" id="leaveDialog" aria-labelledby="leaveDialogTitle">
       <form method="dialog">
-        <p class="leave-dialog-title" id="leaveDialogTitle">از اتاق بری؟</p>
-        <p class="leave-dialog-sub" id="leaveDialogSub">پخش برای همه قطع می‌شه و اتاق بسته می‌شه.</p>
+        <p class="leave-dialog-title" id="leaveDialogTitle"></p>
+        <p class="leave-dialog-sub" id="leaveDialogSub"></p>
         <div class="leave-dialog-actions">
-          <button class="btn btn-primary btn-danger" value="leave" id="leaveConfirmBtn">بستن اتاق و خروج</button>
+          <button class="btn btn-primary" value="leave" id="leaveConfirmBtn"></button>
           <button class="btn btn-ghost" value="stay" id="leaveStayBtn">می‌مونم</button>
         </div>
       </form>
@@ -145,9 +165,60 @@
     <div class="toasts" id="toasts" aria-live="polite"></div>
     <div class="sr-only" id="alertLive" aria-live="assertive"></div>
 
-    <!-- Room code was wrong, the room expired, or it ended under us. -->
-    <!-- Three pages in one document. Only one of these is ever shown, so there is
+    <!-- Five pages in one document. Only one of these is ever shown, so there is
          one main and one h1 for a screen reader. -->
+
+    <!-- On the way in: the room's own shape, its places held until it is there.
+         It is written here and not drawn by the scripts, because on a slow
+         connection those are what is late. -->
+    <main class="skeleton" id="skeleton" aria-busy="true">
+      <h1 class="sr-only">در حال ورود به اتاق...</h1>
+      <div class="for-guest" aria-hidden="true">
+        <i class="sk sk-who"></i>
+        <div class="panel guest-main">
+          <div class="sk-stage"><i class="sk sk-glyph"></i><i class="sk sk-title"></i><i class="sk sk-line"></i></div>
+          <div class="sk-gate"><i class="sk sk-btn sk-main"></i><i class="sk sk-line"></i><i class="sk sk-word"></i></div>
+        </div>
+        <div class="panel sk-shelf"><i class="sk sk-word"></i></div>
+      </div>
+      <div class="for-host" aria-hidden="true">
+        <div class="status-row"><i class="sk sk-pill"></i><i class="sk sk-pill"></i></div>
+        <div class="host-layout">
+          <div class="panel">
+            <div class="sk-stage"><i class="sk sk-glyph"></i><i class="sk sk-title"></i><i class="sk sk-line"></i></div>
+            <div class="sk-steps">
+              <i class="sk sk-word"></i>
+              <div class="sk-step"><i class="sk"></i><i class="sk"></i></div>
+              <div class="sk-step"><i class="sk"></i><i class="sk"></i></div>
+              <div class="sk-step"><i class="sk"></i><i class="sk"></i></div>
+            </div>
+            <div class="sk-actions">
+              <i class="sk sk-btn sk-main"></i>
+              <i class="sk sk-btn sk-second"></i>
+              <div class="sk-switch"><i class="sk sk-word"></i><i class="sk"></i></div>
+              <div class="sk-note"><i class="sk"></i><i class="sk sk-line"></i></div>
+            </div>
+          </div>
+          <div class="host-side">
+            <div class="panel"><i class="sk sk-btn"></i><div class="share-row"><i class="sk sk-btn"></i><i class="sk sk-btn sk-short"></i></div></div>
+            <div class="panel sk-shelf"><i class="sk sk-word"></i></div>
+          </div>
+        </div>
+      </div>
+      <div class="toasts"><p class="toast slow-line">اینترنتت کنده. یه کم صبر کن.</p></div>
+    </main>
+
+    <!-- On the way out, and while the way in is blocked. There is no shape to
+         hold here: something is being done, and this says what. -->
+    <main class="panel" id="loadingCard" style="display:none;">
+      <div class="stage" data-state="connecting" role="status">
+        <div class="stage-glyph"><div class="glyph glyph-connect"></div></div>
+        <h1 class="stage-title" id="loadingTitle"></h1>
+        <p class="stage-sub slow-line" id="loadingSub">اینترنتت کنده. یه کم صبر کن.</p>
+      </div>
+    </main>
+
+    <!-- Room code was wrong, the room expired, or it ended under us. -->
     <main class="panel" id="notFoundCard" style="display:none;">
       <div class="stage" data-state="error">
         <div class="stage-glyph"><div class="glyph glyph-alert">!</div></div>
@@ -236,6 +307,10 @@
             <span>اسمت</span>
             <input type="text" id="hostNameInput" maxlength="24" placeholder="توی پیش‌نمایش لینک میاد" autocomplete="nickname" />
           </label>
+          <label class="inset-field" id="nowPlayingField" style="display:none;">
+            <span>چی پخش می‌کنی؟</span>
+            <input type="text" id="nowPlayingInput" maxlength="120" placeholder="مهمان‌ها می‌بینن" autocomplete="off" />
+          </label>
 
           <div class="share-row">
             <button class="btn btn-primary" id="shareBtn" type="button">فرستادن لینک دعوت</button>
@@ -252,15 +327,6 @@
           <div class="members" id="membersBox" style="display:none;">
             <p class="tool-label">مهمان‌ها</p>
             <ul class="member-list" id="memberList"></ul>
-          </div>
-
-          <!-- Last: a label for the guests, typed once, if at all. -->
-          <div class="field np-field" id="nowPlayingField" style="display:none;">
-            <label class="tool-label" for="nowPlayingInput">چی پخش می‌کنی؟ <span class="np-optional">(اختیاری)</span></label>
-            <div class="row">
-              <input type="text" id="nowPlayingInput" maxlength="120" placeholder="مهمان‌ها بالای صفحه می‌بینن" />
-              <button class="btn btn-secondary" id="nowPlayingBtn" type="button">ثبت</button>
-            </div>
           </div>
         </div>
 
@@ -392,8 +458,7 @@
         <h2 class="end-title" id="endTitle">تو هم می‌تونی برای یکی پخش کنی.</h2>
         <p class="end-sub" id="endSub"></p>
         <div class="stack">
-          <button class="btn btn-primary" id="sendToSelfBtn" type="button">لینک رو برای کامپیوترم بفرست</button>
-          <a class="btn btn-secondary btn-link" href="/" id="hostFromPhoneLink">ساخت اتاق خودم</a>
+          <a class="btn btn-primary btn-link" href="/" id="hostFromPhoneLink">ساخت اتاق خودم</a>
         </div>
       </section>
 

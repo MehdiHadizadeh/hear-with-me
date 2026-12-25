@@ -258,7 +258,6 @@ function waitForServer(url, isGone, tries = 30) {
     // The label has no automatic source — no browser API can read what another
     // tab is playing — so the host sets it and every guest receives it.
     await hostPage.fill('#nowPlayingInput', 'Radiohead — Weird Fishes');
-    await hostPage.click('#nowPlayingBtn');
     const labelReached = await guestPage.waitForFunction(
       () => document.getElementById('guestNowPlaying').textContent.includes('Weird Fishes'),
       { timeout: 5000 }
@@ -382,7 +381,22 @@ function waitForServer(url, isGone, tries = 30) {
     await stuckPage.context().close();
 
     // When a guest leaves, the host must drop that guest's peer connection and
-    // leave every other guest alone.
+    // leave every other guest alone. They are asked first, by the button and by
+    // the mark alike, and "no" changes nothing.
+    const asked = async (opener) => {
+      await guest2Page.click(opener);
+      const open = await guest2Page.isVisible('#leaveDialog');
+      await guest2Page.click('#leaveStayBtn');
+      return open && await guest2Page.isHidden('#leaveDialog') && await guest2Page.isVisible('#guestCard');
+    };
+    const wasAsked = await asked('.room-head .brand') && await asked('#leaveBtn');
+    console.log(wasAsked ? 'PASS: a guest is asked before leaving, and can stay' : 'FAIL: a guest was not asked before leaving');
+    if (!wasAsked) process.exitCode = 1;
+    await guest2Page.click('#leaveBtn');
+    await guest2Page.click('#leaveConfirmBtn');
+    await guest2Page.waitForURL(`${BASE}/`, { timeout: 5000 })
+      .then(() => console.log('PASS: and goes once they say so'))
+      .catch(() => { console.log('FAIL: the guest is still in the room'); process.exitCode = 1; });
     await guest2Page.context().close();
     await hostPage.waitForFunction(() => window.__hwmPeerCount() === 1, { timeout: 8000 })
       .then(() => console.log('PASS: host released the departed guest\'s peer connection'))
@@ -411,6 +425,39 @@ function waitForServer(url, isGone, tries = 30) {
       ? 'PASS: unknown room code shows the "room not found" card'
       : 'FAIL: unknown room code did not surface a not-found state');
     if (!sawNotFound) process.exitCode = 1;
+
+    // On a slow connection a tap has to be answered by this page, because the
+    // next one takes seconds. A 204 is the slowest connection there is: the
+    // browser stays where it was.
+    const slowPage = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
+    const say = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); if (!ok) process.exitCode = 1; };
+    const shows = (selector) => slowPage.waitForSelector(selector, { state: 'visible', timeout: 5000 }).then(() => true, () => false);
+    const neverComes = (route) => route.fulfill({ status: 204 });
+    await slowPage.goto(BASE);
+    await slowPage.route(/\/r\/\w+$/, neverComes);
+    await slowPage.click('#createBtn', { noWaitAfter: true });
+    say(await shows('#createBtn[aria-busy="true"]'), 'creating a room shows it is being worked on');
+    say(await shows('.is-host > .skeleton') && await slowPage.isHidden('#createBtn'), 'and then the shape of the room, while its page loads');
+    await slowPage.unroute(/\/r\/\w+$/);
+    await slowPage.goto(BASE);
+    await slowPage.route('**/api/rooms', async (route) => { await new Promise((r) => { setTimeout(r, 600); }); await route.abort(); });
+    await slowPage.click('#createBtn', { noWaitAfter: true });
+    say(await shows('.skeleton') && await shows('#createError.show') && await slowPage.isVisible('#createBtn') && await slowPage.isVisible('.shell--landing .brand'),
+      'a room that could not be made brings the landing page back, with the reason');
+    await slowPage.unroute('**/api/rooms');
+    // The room's scripts held back: its shape has to be there without them.
+    let letGo;
+    const held = new Promise((r) => { letGo = r; });
+    await slowPage.route('**/app.js', async (route) => { await held; await route.continue(); });
+    const { roomId: slowRoom } = await (await fetch(`${BASE}/api/rooms`, { method: 'POST' })).json();
+    await slowPage.goto(`${BASE}/r/${slowRoom}`, { waitUntil: 'commit' });
+    say(await shows('#skeleton') && await slowPage.isHidden('#hostCard'), 'a room that is slow to load shows its shape first');
+    letGo();
+    say(await shows('#hostCard') && await slowPage.isHidden('#skeleton'), 'and the room takes its place');
+    await slowPage.route(`${BASE}/`, neverComes);
+    await slowPage.click('#leaveBtn');
+    await slowPage.click('#leaveConfirmBtn', { noWaitAfter: true });
+    say(await shows('#loadingCard') && await slowPage.isHidden('#hostCard'), 'closing the room is answered at once, before the next page is there');
 
     await browser.close();
   } finally {

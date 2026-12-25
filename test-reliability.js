@@ -175,6 +175,14 @@ function testPreloads() {
   check('none is left over', [...named].every((f) => needed.has(f)), [...named].filter((f) => !needed.has(f)));
 }
 
+// The landing page shows the room's shape before the room's page is there. Two
+// copies that differ would make the page jump between them.
+function testRoomShape() {
+  console.log("\nthe room's shape");
+  const shape = (f) => (fs.readFileSync(path.join(HERE, 'public', f), 'utf8').match(/<main class="skeleton"[\s\S]*?<\/main>/) || [''])[0].replace(/^\s+/gm, '');
+  check('is the same on the landing page and in the room', shape('room.html') !== '' && shape('room.html') === shape('index.html'));
+}
+
 // The browser's own modules, with the few globals they touch.
 async function testBrowserSide() {
   console.log("\nthe page's sockets");
@@ -253,8 +261,9 @@ async function testBrowserSide() {
   const refused = createRoomEvents(api);
   refused.onError(() => {});
   sockets.at(-1).open();
+  const opened = sockets.length;
   sockets.at(-1).close();
-  await sleep(1050);
+  for (let i = 0; i < 60 && sockets.length === opened; i++) await sleep(50); // it tries again after a second
   sockets.at(-1).close(); // the reconnect is refused: the room is gone
   await sleep(10);
   check('a room that refuses the way back gets asked why', refused.gaveUp);
@@ -290,6 +299,7 @@ async function testBadRequests() {
 await testRelayGaps();
 testLadder();
 testPreloads();
+testRoomShape();
 await testRoomPresence();
 await testBadRequests();
 await testBrowserSide();

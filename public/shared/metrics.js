@@ -32,11 +32,6 @@ export const METRIC_EVENTS = {
   'direct-route': { route: ['host', 'srflx', 'prflx', 'relay', 'unknown'] },
   // A guest listened for this long before leaving or the share ended.
   'listen-ended': { minutes: ['<1', '1-5', '5-15', '15-60', '60+'] },
-  // The growth loop: a guest asked to take the link to their own computer,
-  // or a room was made from a link someone else shared.
-  'send-to-self': {},
-  'story-card': {},
-  'room-from-ref': {},
 };
 
 export function minutesBucket(ms) {

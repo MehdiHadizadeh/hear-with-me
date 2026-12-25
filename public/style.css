@@ -83,6 +83,9 @@ html {
   overflow-x: hidden;
   overflow-x: clip;
   scrollbar-color: var(--line-strong) var(--bg);
+  /* Android paints a blue box over whatever is touched. Every control here has
+     a pressed state of its own instead. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -137,7 +140,74 @@ a { color: var(--signal); text-underline-offset: 3px; }
 }
 .shell--landing { max-width: 620px; }
 /* One card and nothing else: it sits where the eye already is. */
-.shell--dead > main, .shell--dead > #notFoundCard { margin-block: auto; width: 100%; }
+.shell--dead > main, .is-loading > main { margin-block: auto; width: 100%; }
+
+/* Waiting for a room, or for the way out of one. The header keeps its height
+   either way, so nothing jumps. */
+:is(.is-loading, .is-entering) .head-end { visibility: hidden; }
+:is(.is-loading, .is-entering) > .status-row { display: none !important; }
+#loadingCard { padding-block: 32px; }
+/* --waited (negative) is how long the page before this one has shown the same. */
+.slow-line.slow-line { animation: appear .3s var(--ease) calc(6s + var(--waited, 0s)) both; }
+@keyframes appear { from { opacity: 0; visibility: hidden; } }
+
+/* The room's shape before the room: a place for everything that is always
+   there, at its real size, with a light passing over it from right to left, as
+   the page is read. A quick connection never sees it. */
+.skeleton { animation: appear .25s var(--ease) calc(.2s + var(--waited, 0s)) both; }
+/* On the landing page the quarter second has been waited already. */
+.shell--landing ~ .room-shell { --waited: -.2s; }
+.skeleton :is(.panel, .sk-who, .sk-pill) { position: relative; overflow: hidden; }
+.skeleton :is(.panel, .sk-who, .sk-pill)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 7%, transparent), transparent);
+  transform: translateX(100%);
+  animation: pass 1.8s linear infinite;
+}
+@keyframes pass { to { transform: translateX(-100%); } }
+.is-host > .skeleton > .for-guest, .is-guest > .skeleton > .for-host { display: none; }
+.sk { display: block; height: 14px; border-radius: 6px; background: var(--panel-3); }
+.sk-who { width: 62%; height: 32px; margin-bottom: 24px; background: var(--panel-2); }
+.sk-stage { display: grid; justify-items: center; padding-bottom: 9px; }
+.sk-glyph { width: 56px; height: 56px; border-radius: 50%; margin: 10px 0 28px; }
+.sk-title { width: 46%; height: 20px; margin-bottom: 14px; }
+.sk-line { width: 72%; }
+.sk-word { width: 34%; }
+.sk-btn { width: 100%; height: 52px; border-radius: var(--r-control); }
+.sk-main { height: 55px; }
+.sk-short { flex: 0 0 82px; }
+.sk-pill { width: 72px; height: 36px; border-radius: 8px; background: var(--panel-2); }
+.sk-pill + .sk-pill { width: 128px; }
+.panel.sk-shelf { min-height: 54px; padding-block: 0; display: flex; align-items: center; }
+.sk-gate { display: grid; justify-items: center; gap: 12px; padding-bottom: 7px; }
+.sk-actions { display: grid; gap: 10px; margin-top: 16px; }
+.sk-steps { display: grid; gap: 25px; margin-top: 33px; padding-bottom: 15px; }
+.sk-step { display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: center; }
+.sk-step > :first-child { height: 28px; border-radius: 8px; }
+.sk-switch { display: flex; align-items: center; justify-content: space-between; height: 44px; }
+.sk-switch > :last-child { width: 46px; height: 28px; border-radius: 999px; }
+.sk-note { display: grid; gap: 10px; padding-block: 7px; }
+/* The header's own two boxes, dimmed. */
+.is-entering .leave-btn { display: inline-flex !important; }
+.is-entering.is-guest .code-plate { padding: 8px 14px; }
+.is-entering.is-guest .code-plate .icon-btn { display: none; }
+.is-entering :is(.code-plate, .leave-btn) { position: relative; }
+.is-entering :is(.code-plate, .leave-btn)::after {
+  content: "";
+  visibility: visible;
+  position: absolute;
+  inset: -1px;
+  border-radius: var(--r-control);
+  background: var(--panel-2);
+}
+@media (min-width: 620px) { .sk-who { height: 37px; } }
+/* A phone starts with one tap and has no sound of its own to pick; a computer
+   has the steps to read, open the first time. */
+@media (pointer: fine) { .sk-gate, .sk-note { display: none; } }
+@media (pointer: coarse) { .sk-steps, .sk-second { display: none; } }
+.room-shell:not(.is-first-share) .sk-step { display: none; }
 
 .brand {
   display: inline-flex;
@@ -164,6 +234,7 @@ a { color: var(--signal); text-underline-offset: 3px; }
   color: var(--faint);
   font-size: 13px;
   text-align: center;
+  text-wrap: balance;
   line-height: 1.7;
 }
 
@@ -226,8 +297,7 @@ a { color: var(--signal); text-underline-offset: 3px; }
   max-width: 46ch;
   margin-bottom: 26px;
 }
-.intro-actions { display: grid; gap: 10px; }
-.intro .note { margin-top: 14px; }
+.intro-start { width: 100%; }
 
 .join { margin-top: 32px; }
 
@@ -238,8 +308,7 @@ a { color: var(--signal); text-underline-offset: 3px; }
   margin: 44px 0 14px;
 }
 
-.faq { display: grid; gap: 8px; }
-.faq .section-title { margin-bottom: 6px; }
+.faq-columns, .faq-column { display: grid; gap: 8px; align-content: start; }
 .faq details { border: 1px solid var(--line-soft); border-radius: var(--r-control); background: var(--panel); }
 .faq summary {
   cursor: pointer;
@@ -251,7 +320,10 @@ a { color: var(--signal); text-underline-offset: 3px; }
   gap: 12px;
   padding: 10px 16px;
   font-weight: 600;
+  border-radius: calc(var(--r-control) - 1px);
+  transition: background-color .18s var(--ease);
 }
+@media (hover: hover) { .faq summary:hover { background: var(--panel-2); } }
 .faq summary::-webkit-details-marker,
 .drawer > summary::-webkit-details-marker,
 .rehearsal > summary::-webkit-details-marker { display: none; }
@@ -268,9 +340,10 @@ a { color: var(--signal); text-underline-offset: 3px; }
 }
 .faq details[open] summary::after,
 .drawer[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
-.faq details p { padding: 0 16px 16px; color: var(--muted); max-width: 62ch; }
+.faq details p { padding: 4px 16px 16px; color: var(--muted); max-width: 62ch; }
 
-/* The two ways in side by side, then what to know before either. */
+/* The two ways in side by side, then what to know before either: the steps in
+   one line across, the answers in two columns, so neither side stands empty. */
 @media (min-width: 900px) {
   .shell--landing { max-width: 1040px; }
   .landing {
@@ -282,12 +355,20 @@ a { color: var(--signal); text-underline-offset: 3px; }
   }
   .resume { grid-column: 1 / -1; }
   .join { margin-top: 0; align-self: center; }
-  .how, .faq { margin-top: 48px; }
+  .how, .faq { grid-column: 1 / -1; }
+  .how { margin-top: 56px; }
+  .how .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+  .faq-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .faq-column { gap: 12px; }
   .hero-title { font-size: 50px; }
-  .intro-actions { grid-auto-flow: column; justify-content: start; }
-  .intro-actions .btn-primary { min-width: 240px; }
+  .intro-start { width: auto; min-width: 240px; }
   .wavefield { height: 320px; inset-block-start: -92px; }
 }
+
+/* Pressed, for everything that is not a .btn: it answers the finger, then lets
+   go of it. */
+:is(summary, .icon-btn, .leave-btn, .link-btn, .notice-close, .reaction:not(:disabled), .toggle, .choice):active { opacity: .7; }
+.segments input:active + span { background: var(--panel-3); }
 
 /* ---------------------------------------------------------------- buttons */
 
@@ -310,6 +391,17 @@ a { color: var(--signal); text-underline-offset: 3px; }
 .btn:active:not(:disabled) { opacity: .85; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn[hidden] { display: none; }
+/* Waiting for the network: the words say for what, the arc says it is going on. */
+.btn[aria-busy="true"] { cursor: progress; }
+.btn[aria-busy="true"]::before {
+  content: "";
+  flex: none;
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  border: 2.5px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  animation: turn 1s linear infinite;
+}
 
 .btn-primary { background: var(--signal-fill); color: var(--on-signal); font-size: 17px; }
 .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--signal-fill) 86%, white); }
@@ -412,6 +504,8 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
 }
 .inset-field > span { flex: none; font-size: 14px; color: var(--muted); }
 .inset-field input[type="text"] { flex: 1; min-width: 0; min-height: 50px; padding-inline-start: 0; border: 0; background: none; outline: none; }
+.inset-field input[type="text"]::placeholder { text-overflow: ellipsis; }
+.inset-field + .inset-field { margin-top: 10px; }
 .inset-field:hover { border-color: var(--line-strong); }
 .inset-field:focus-within { border-color: var(--signal); outline: 2px solid var(--signal); }
 
@@ -882,10 +976,6 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
 .host-side { display: grid; gap: 14px; align-content: start; }
 .host-side > .panel + .panel { margin-top: 0; }
 
-.field { display: grid; gap: 8px; }
-.field + .field { margin-top: 16px; }
-.field .tool-hint { margin-top: 0; }
-
 .share-row { margin-top: 10px; display: flex; gap: 10px; }
 .share-row #shareBtn { flex: 1; font-size: 16px; }
 .share-row #qrBtn { flex: none; }
@@ -977,7 +1067,7 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
 .mode-choice { display: grid; gap: 4px; }
 .mode-choice legend { padding: 0; margin-bottom: 4px; }
 
-.members, .np-field { margin-top: 18px; }
+.members { margin-top: 18px; }
 .member-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; }
 .member-list li {
   display: flex;
@@ -1022,7 +1112,6 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
 }
 /* What is on, as the rest of the sentence above it. */
 .now-playing { color: var(--muted); font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
-.np-optional { color: var(--faint); font-weight: 400; }
 
 .guest-main { display: grid; gap: 16px; }
 .guest-main.panel + .panel { margin-top: 14px; }
@@ -1120,20 +1209,31 @@ input[type="text"].code-input::placeholder { letter-spacing: 0; text-transform: 
   .host-layout { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
 }
 
-/* A phone: the wordmark gives way where the code plate and the way out need
-   the room, and the leave button keeps only its icon. */
-@media (max-width: 420px) {
-  .room-head .brand-name { font-size: 16px; }
-  .room-shell.is-host .room-head .brand-name { display: none; }
+/* The name, the code and the way out do not fit in one line on a phone. First
+   the code loses its label and the leave button its word; on a narrower one the
+   host's wordmark gives way too. */
+@media (max-width: 540px) {
   .leave-btn { padding: 0; width: 44px; justify-content: center; }
   .leave-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .code-plate .label { display: none; }
+  .room-head .brand { gap: 8px; }
+  .room-head .brand-name { font-size: 16px; }
+}
+@media (max-width: 426px) {
+  .room-shell.is-host .room-head .brand-name { display: none; }
 }
 @media (max-width: 380px) {
   .room-code { font-size: 16px; letter-spacing: .08em; }
   .head-end { gap: 6px; }
   .code-plate { gap: 6px; padding-inline-start: 10px; }
   .shell { padding-inline: 14px; }
+}
+@media (max-width: 360px) {
+  .room-head { gap: 8px; }
+  .room-head .brand { gap: 6px; }
+  .room-head .brand svg { width: 28px; height: 28px; }
+  .room-head .brand-name { font-size: 14px; }
+  .room-shell.is-guest .room-code { letter-spacing: .08em; }
 }
 
 @media (prefers-reduced-motion: reduce) {

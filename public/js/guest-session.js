@@ -352,7 +352,7 @@ export function createGuestSession({
         mode = 'relay';
         why = 'fallback';
         renderModeChoice();
-        notices.showInfo('اتصال مستقیم برقرار نشد، پس صدا از راه سرور ما می‌رسه. اگه هر دو تو ایرانید و VPN روشنه، خاموش کردنش معمولاً اتصال مستقیم رو درست می‌کنه.');
+        notices.showInfo('اتصال مستقیم برقرار نشد، پس صدا از راه سرور ما و چند ثانیه دیرتر می‌رسه.');
         connect();
       }, DIRECT_FALLBACK_MS);
     }

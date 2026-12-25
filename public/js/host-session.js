@@ -46,6 +46,7 @@ const TELL_AGAIN_MS = 1000;     // the room missed the news: again, and slower e
 const TELL_AGAIN_MAX_MS = 8000;
 
 const NAME_DEBOUNCE_MS = 600;
+const LABEL_DEBOUNCE_MS = 1000; // guests read this one as it changes: whole words, not letters
 const EXPLAINED_MS = 12000;
 
 const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -142,7 +143,7 @@ export function createHostSession({
       return;
     }
     takeNativeShare(0);
-    ui.nowPlayingInput.value = '';
+    fillLabel('');
     announce(NATIVE_SHARE);
   }
 
@@ -477,7 +478,7 @@ export function createHostSession({
     // Read before starting; in the way of everything else after.
     show(ui.hostPlatformNote, !sharing && !!ui.hostPlatformNote.textContent);
     show(ui.hostLiveBox, sharing);
-    show(ui.nowPlayingField, sharing, 'grid');
+    show(ui.nowPlayingField, sharing, 'flex');
     show(ui.micRow, !nativeShare && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), 'flex');
     show(ui.hostRehearsal, picking && canCaptureSystemAudio && !canCaptureNativeAudio);
     show(ui.fileControls, !!base && base.kind === 'file', 'flex');
@@ -504,7 +505,7 @@ export function createHostSession({
     source.stream.getAudioTracks()[0].addEventListener('ended', () => { if (base === source) stopSharing(); });
 
     await refreshOutgoing();
-    ui.nowPlayingInput.value = source.name || '';
+    fillLabel(source.name || '');
     ui.filePlayBtn.textContent = 'مکث';
     ui.fileName.textContent = source.name || '';
     await goOnAir(source.kind);
@@ -547,7 +548,7 @@ export function createHostSession({
     showSharingControls(true);
     ui.fileName.textContent = source.name || '';
     ui.filePlayBtn.textContent = 'مکث';
-    if (source.name) { ui.nowPlayingInput.value = source.name; api.setNowPlaying(source.name); }
+    if (source.name) { fillLabel(source.name); api.setNowPlaying(source.name); }
     startSignalCheck();
     notices.showInfo(previous ? 'منبع صدا عوض شد. مهمان‌ها قطع نشدن.' : 'آهنگ هم اضافه شد. مهمان‌ها قطع نشدن.');
   }
@@ -655,10 +656,22 @@ export function createHostSession({
 
   // -- host-only controls --------------------------------------------------
 
-  function submitNowPlaying() {
-    api.setNowPlaying(ui.nowPlayingInput.value);
-    ui.nowPlayingBtn.textContent = 'ثبت شد';
-    setTimeout(() => { ui.nowPlayingBtn.textContent = 'ثبت'; }, 1500);
+  // What is playing keeps itself, the way the name does: a moment after the
+  // typing stops, or as soon as the field is left.
+  let labelTimer = null;
+  let labelSent = '';
+  function fillLabel(text) {
+    clearTimeout(labelTimer);
+    ui.nowPlayingInput.value = text;
+    labelSent = text;
+  }
+  async function sendLabel() {
+    clearTimeout(labelTimer);
+    const text = ui.nowPlayingInput.value.trim();
+    // Hiding the field takes the focus from it: that is not someone leaving it.
+    if (text === labelSent || !isSharing()) return;
+    labelSent = text;
+    if (!(await api.setNowPlaying(text)) && labelSent === text) labelSent = null; // lost: the next one may be the same
   }
 
   function pushSettings() {
@@ -672,8 +685,12 @@ export function createHostSession({
   ui.startShareBtn.addEventListener('click', startSharing);
   ui.switchSourceBtn.addEventListener('click', switchSource);
   ui.stopShareBtn.addEventListener('click', stopSharing);
-  ui.nowPlayingBtn.addEventListener('click', submitNowPlaying);
-  ui.nowPlayingInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitNowPlaying(); });
+  ui.nowPlayingInput.addEventListener('input', () => {
+    clearTimeout(labelTimer);
+    labelTimer = setTimeout(sendLabel, LABEL_DEBOUNCE_MS);
+  });
+  ui.nowPlayingInput.addEventListener('blur', sendLabel);
+  ui.nowPlayingInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendLabel(); });
   ui.lockToggle.addEventListener('change', pushSettings);
   ui.handOverToggle.addEventListener('change', pushSettings);
   ui.directOnlyToggle.addEventListener('change', pushSettings);

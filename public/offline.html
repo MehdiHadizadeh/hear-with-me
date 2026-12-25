@@ -38,7 +38,7 @@
     if (navigator.onLine) {
       document.title = 'صفحه باز نشد | Hear With Me';
       document.getElementById('title').textContent = 'به Hear With Me نرسیدیم';
-      document.getElementById('sub').textContent = 'اینترنتت وصله، ولی شبکه‌ت این سایت رو باز نمی‌کنه. با یه اینترنت دیگه امتحانش کن، یا اگه VPN روشنه خاموشش کن و اگه خاموشه روشنش کن.';
+      document.getElementById('sub').textContent = 'اینترنتت وصله، ولی شبکه‌ت این سایت رو باز نمی‌کنه. VPN رو روشن کن و دوباره امتحان کن. اگه روشنه، سرورش رو عوض کن.';
     }
     document.getElementById('again').addEventListener('click', () => location.reload());
     window.addEventListener('online', () => location.reload());

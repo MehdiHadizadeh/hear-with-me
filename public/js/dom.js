@@ -41,6 +41,7 @@ export const ui = Object.freeze({
   // invite
   shareBtn: byId('shareBtn'),
   copyLinkBtn: byId('copyLinkBtn'),
+  brandLink: document.querySelector('.room-head .brand'),
   leaveBtn: byId('leaveBtn'),
   leaveDialog: byId('leaveDialog'),
   leaveDialogTitle: byId('leaveDialogTitle'),
@@ -50,6 +51,12 @@ export const ui = Object.freeze({
   qrBtn: byId('qrBtn'),
   qrPanel: byId('qrPanel'),
   qrCode: byId('qrCode'),
+
+  // on the way in and out
+  skeleton: byId('skeleton'),
+  loadingCard: byId('loadingCard'),
+  loadingTitle: byId('loadingTitle'),
+  loadingSub: byId('loadingSub'),
 
   // the dead end
   notFoundCard: byId('notFoundCard'),
@@ -85,7 +92,6 @@ export const ui = Object.freeze({
   switchSourceBtn: byId('switchSourceBtn'),
   stopShareBtn: byId('stopShareBtn'),
   nowPlayingInput: byId('nowPlayingInput'),
-  nowPlayingBtn: byId('nowPlayingBtn'),
   hostMeterHint: byId('hostMeterHint'),
   quality: choice('quality'),
   qualityHint: byId('qualityHint'),
@@ -125,7 +131,6 @@ export const ui = Object.freeze({
   endTitle: byId('endTitle'),
   endSub: byId('endSub'),
   hostFromPhoneLink: byId('hostFromPhoneLink'),
-  sendToSelfBtn: byId('sendToSelfBtn'),
   nameInput: byId('nameInput'),
   receiveQuality: choice('receiveQuality'),
   receiveQualityHint: byId('receiveQualityHint'),
