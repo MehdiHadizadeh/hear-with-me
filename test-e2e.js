@@ -441,9 +441,20 @@ function waitForServer(url, isGone, tries = 30) {
     await slowPage.unroute(/\/r\/\w+$/);
     await slowPage.goto(BASE);
     await slowPage.route('**/api/rooms', async (route) => { await new Promise((r) => { setTimeout(r, 600); }); await route.abort(); });
+    // The shape is up for a third of a second here, which a test looking in from
+    // outside can miss. The page keeps its own record.
+    await slowPage.evaluate(() => {
+      window.__shapes = [];
+      new MutationObserver(() => {
+        const up = !!document.querySelector('.skeleton');
+        if (up !== (window.__shapes.at(-1) === 'up')) window.__shapes.push(up ? 'up' : 'gone');
+      }).observe(document.body, { childList: true });
+    });
     await slowPage.click('#createBtn', { noWaitAfter: true });
-    say(await shows('.skeleton') && await shows('#createError.show') && await slowPage.isVisible('#createBtn') && await slowPage.isVisible('.shell--landing .brand'),
-      'a room that could not be made brings the landing page back, with the reason');
+    const toldWhy = await shows('#createError.show');
+    const shapes = await slowPage.evaluate(() => (window.__shapes || []).join());
+    say(toldWhy && shapes === 'up,gone' && await slowPage.isVisible('#createBtn') && await slowPage.isVisible('.shell--landing .brand'),
+      `a room that could not be made brings the landing page back, with the reason (shape: ${shapes})`);
     await slowPage.unroute('**/api/rooms');
     // The room's scripts held back: its shape has to be there without them.
     let letGo;
