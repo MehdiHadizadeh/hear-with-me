@@ -38,9 +38,14 @@
     if (navigator.onLine) {
       document.title = 'صفحه باز نشد | Hear With Me';
       document.getElementById('title').textContent = 'به Hear With Me نرسیدیم';
-      document.getElementById('sub').textContent = 'اینترنتت وصله، ولی شبکه‌ت این سایت رو باز نمی‌کنه. VPN رو روشن کن و دوباره امتحان کن. اگه روشنه، سرورش رو عوض کن.';
+      document.getElementById('sub').textContent = 'اینترنتت وصله، ولی شبکه‌ت این سایت رو باز نمی‌کنه. VPN رو روشن کن و دوباره امتحان کن. اگه روشنه، سرورش رو عوض کن یا بذار سایت‌های ایرانی هم از VPN رد بشن.';
     }
-    document.getElementById('again').addEventListener('click', () => location.reload());
+    const again = document.getElementById('again');
+    again.addEventListener('click', () => {
+      again.textContent = 'در حال باز کردن...';
+      again.setAttribute('aria-busy', 'true');
+      location.reload();
+    });
     window.addEventListener('online', () => location.reload());
   </script>
 </body>

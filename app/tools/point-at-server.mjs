@@ -1,21 +1,14 @@
-// Points the app at the right server for this build, before `cap sync`.
-//
-//   main and version tags  → https://hearwithme.ir (the live site)
-//   anything else          → the same live Worker by its workers.dev name,
-//                            which opens where the .ir name is filtered
-//
-// Override with HWM_SERVER_URL. Used by .github/workflows/app.yml.
+// Points the app at its server, before `cap sync`. Every build opens the live
+// site, https://hearwithme.ir; HWM_SERVER_URL is for trying the app against
+// another one. Used by .github/workflows/app.yml.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIVE = 'https://hearwithme.ir';
-const LIVE_WORKER = 'https://hear-with-me.mehdihadizadeh-k.workers.dev';
 
-const ref = process.env.GITHUB_REF || '';
-const live = ref === 'refs/heads/main' || ref.startsWith('refs/tags/v');
-const url = process.env.HWM_SERVER_URL || (live ? LIVE : LIVE_WORKER);
+const url = process.env.HWM_SERVER_URL || LIVE;
 
 const configPath = path.join(APP, 'capacitor.config.json');
 const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));

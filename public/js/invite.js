@@ -4,11 +4,16 @@ import * as QR from '../qr.js';
 
 const CONFIRM_MS = 1600;
 
-export function setupInvite({ ui, roomId, notices }) {
+export function setupInvite({ ui, roomId, notices, isLive, hostName }) {
   // Never hand out our own ?debug=1 — that flag exposes the peer connections.
-  const inviteUrl = () => {
+  //
+  // A messenger keeps the first preview it fetched for an address. A link sent
+  // before the sound started would go on saying "wants to play you something",
+  // so a live room is handed out under an address of its own.
+  const inviteUrl = ({ live = isLive() } = {}) => {
     const url = new URL(window.location.href);
-    url.search = '';
+    url.search = live ? '?live' : '';
+    url.hash = '';
     return url.toString();
   };
 
@@ -36,7 +41,7 @@ export function setupInvite({ ui, roomId, notices }) {
       try {
         await navigator.share({
           title: 'Hear With Me',
-          text: `بیا اینو با هم گوش بدیم · کد اتاق ${roomId}`,
+          text: `${isLive() ? 'دارم زنده پخش می‌کنم. بیا با هم گوش بدیم' : 'بیا اینو با هم گوش بدیم'} · کد اتاق ${roomId}`,
           url: inviteUrl(),
         });
       } catch (e) { /* user dismissed */ }
@@ -52,7 +57,8 @@ export function setupInvite({ ui, roomId, notices }) {
   // A guest passing the room on: the same link, from the drawer.
   ui.guestShareBtn.addEventListener('click', async () => {
     if (navigator.share) {
-      try { await navigator.share({ title: 'Hear With Me', text: 'بیا اینو با هم گوش بدیم', url: inviteUrl() }); } catch (e) { /* dismissed */ }
+      const text = isLive() && hostName() ? `${hostName()} داره زنده پخش می‌کنه. بیا با هم گوش بدیم` : 'بیا اینو با هم گوش بدیم';
+      try { await navigator.share({ title: 'Hear With Me', text, url: inviteUrl() }); } catch (e) { /* dismissed */ }
       return;
     }
     navigator.clipboard.writeText(inviteUrl()).then(() => notices.showInfo('لینک اتاق کپی شد.'), copyFailed);
@@ -64,7 +70,7 @@ export function setupInvite({ ui, roomId, notices }) {
     const opening = ui.qrPanel.hidden;
     if (opening && !ui.qrCode.firstChild) {
       try {
-        ui.qrCode.innerHTML = QR.svg(inviteUrl(), { label: `کد QR اتاق ${roomId}` });
+        ui.qrCode.innerHTML = QR.svg(inviteUrl({ live: false }), { label: `کد QR اتاق ${roomId}` });
       } catch (e) {
         notices.showError('ساخت کد QR ممکن نشد. لینک رو دستی بفرست.');
         return;

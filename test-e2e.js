@@ -470,6 +470,21 @@ function waitForServer(url, isGone, tries = 30) {
     await slowPage.click('#leaveConfirmBtn', { noWaitAfter: true });
     say(await shows('#loadingCard') && await slowPage.isHidden('#hostCard'), 'closing the room is answered at once, before the next page is there');
 
+    // "Just came" is only true for a minute: the host's list has to count on by
+    // itself, without news from the server.
+    const { roomId: longRoom } = await (await fetch(`${BASE}/api/rooms`, { method: 'POST' })).json();
+    const watchPage = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
+    await watchPage.clock.install();
+    await watchPage.goto(`${BASE}/r/${longRoom}`);
+    await watchPage.waitForSelector('#hostCard', { state: 'visible', timeout: 8000 });
+    const earlyPage = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
+    await earlyPage.goto(`${BASE}/r/${longRoom}`);
+    await watchPage.waitForSelector('.member-when', { state: 'visible', timeout: 8000 });
+    const atFirst = await watchPage.textContent('.member-when');
+    await watchPage.clock.fastForward(3 * 60 * 1000);
+    const later = await watchPage.textContent('.member-when');
+    say(atFirst === 'همین الان اومد' && later === '۳ دقیقه پیش اومد', `the host sees how long ago a guest came (${atFirst} -> ${later})`);
+
     await browser.close();
   } finally {
     server.kill();

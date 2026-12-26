@@ -126,7 +126,7 @@
             </details>
             <details>
               <summary>وصل نمی‌شه، چی کار کنم؟</summary>
-              <p>VPN رو روشن کن و صفحه رو دوباره باز کن. اگه روشنه و باز وصل نمی‌شه، سرورش رو عوض کن.</p>
+              <p>VPN رو روشن کن و صفحه رو دوباره باز کن. اگه روشنه و باز وصل نمی‌شه، سرورش رو عوض کن یا بذار سایت‌های ایرانی هم از VPN رد بشن.</p>
             </details>
           </div>
         </div>
@@ -188,6 +188,28 @@
       <footer class="footer-note">همین صدا، همین لحظه. صدا هیچ‌جا ذخیره نمی‌شه.</footer>
     </div>
   </template>
+
+  <!-- The page can be here seconds before its scripts. A tap in between is
+       answered and kept for them; scripts that never come are said out loud. -->
+  <script>
+    window.early = { tapped: null, ready: false };
+    for (const id of ['createBtn', 'joinBtn']) {
+      const button = document.getElementById(id);
+      button.addEventListener('click', () => {
+        if (early.ready || early.tapped) return;
+        early.tapped = button;
+        button.setAttribute('aria-busy', 'true');
+      });
+    }
+    setTimeout(() => {
+      if (early.ready) return;
+      if (early.tapped) early.tapped.removeAttribute('aria-busy');
+      early.tapped = null;
+      const error = document.getElementById('createError');
+      error.textContent = 'صفحه کامل باز نشد. VPN رو روشن کن و صفحه رو دوباره باز کن.';
+      error.classList.add('show');
+    }, 20000);
+  </script>
 
   <script type="module">
     // What a room code is lives next to the server's own copy of the rule, so
@@ -329,6 +351,11 @@
 
     joinInput.addEventListener('input', () => showError(joinError, ''));
     joinInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinBtn.click(); });
+
+    // From here on the buttons answer for themselves.
+    early.ready = true;
+    if (!early.tapped) showError(createError, '');
+    else { early.tapped.removeAttribute('aria-busy'); early.tapped.click(); }
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));

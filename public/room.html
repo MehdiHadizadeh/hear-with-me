@@ -132,6 +132,11 @@
           sessionStorage.removeItem('hwm-waiting-since');
           if (waited < 60000) shell.style.setProperty('--waited', `${-waited}ms`);
         } catch (e) { /* storage is shut: the guest's places */ }
+        // Written here because the scripts may be what never comes.
+        setTimeout(() => {
+          if (!document.querySelector('.room-shell.is-entering')) return;
+          document.querySelector('#skeleton .slow-line').textContent = 'اتاق هنوز باز نشده. VPN رو روشن کن و صفحه رو دوباره باز کن.';
+        }, 20000);
       }
     </script>
 

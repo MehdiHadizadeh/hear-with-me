@@ -33,6 +33,7 @@ jobs:
           node test-e2e.js
           node test-relay.js
           node test-native-host.js
+          node test-silence.js
       # The Android app's uplink, run on this machine's Java through networks
       # that drop, stall and crawl.
       - uses: actions/setup-java@v4

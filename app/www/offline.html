@@ -1,4 +1,11 @@
 <!doctype html>
+<!-- The first thing the app shows, and what it comes back to when the site does
+     not open. The site itself is all remote, and a network that filters it does
+     not refuse, it says nothing: opened directly, that was a blank screen for
+     minutes. This page is in the app, stays on screen while the site is on its
+     way, and gives up out loud.
+     It has to keep this file name: with server.url set, errorPath is the only
+     bundled page Capacitor serves. -->
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8" />
@@ -19,6 +26,10 @@
       font: inherit; font-weight: 700; font-size: 16px; border: 0; border-radius: 12px;
       background: #3FE0BE; color: #04140F; padding: 14px 28px; min-height: 52px; cursor: pointer;
     }
+    [hidden] { display: none; }
+    .arc { width: 28px; height: 28px; border-radius: 50%; border: 3px solid #232A40; border-top-color: #3FE0BE; animation: turn .9s linear infinite; }
+    @keyframes turn { to { transform: rotate(1turn); } }
+    @media (prefers-reduced-motion: reduce) { .arc { animation-duration: 3s; } }
   </style>
 </head>
 <body>
@@ -27,18 +38,50 @@
       <path d="M4 20C10.3 8 16.7 8 23 20C29.3 32 35.7 32 42 20" stroke="#3FE0BE"/>
       <path d="M4 29C10.3 17 16.7 17 23 29C29.3 41 35.7 41 42 29" stroke="#8C7CFF"/>
     </svg>
-    <h1 id="title">به اینترنت وصل نیستی</h1>
-    <p id="sub">Hear With Me برای وصل شدن به اتاق‌ها به اینترنت نیاز داره. وقتی وصل شدی، دوباره امتحان کن.</p>
-    <button type="button" onclick="location.href='https://hearwithme.ir/'">دوباره امتحان کن</button>
+    <h1 id="title" role="status">در حال باز کردن...</h1>
+    <div class="arc" id="arc" aria-hidden="true"></div>
+    <p id="sub"></p>
+    <button type="button" id="again" hidden>دوباره امتحان کن</button>
   </main>
   <script>
+    const SITE = 'https://hearwithme.ir/';
+    const SLOW_MS = 6000;
+    const GIVE_UP_MS = 20000;
+    const $ = (id) => document.getElementById(id);
+    let timers = [];
+
+    function say(title, sub, waiting) {
+      $('title').textContent = title;
+      $('sub').textContent = sub;
+      $('arc').hidden = !waiting;
+      $('again').hidden = waiting;
+    }
+
     // No network and no way to this site look the same from here, and need
     // different things from the person.
-    if (navigator.onLine) {
-      document.title = 'صفحه باز نشد | Hear With Me';
-      document.getElementById('title').textContent = 'به Hear With Me نرسیدیم';
-      document.getElementById('sub').textContent = 'اینترنتت وصله، ولی شبکه‌ت این سایت رو باز نمی‌کنه. VPN رو روشن کن و دوباره امتحان کن. اگه روشنه، سرورش رو عوض کن.';
+    function failed() {
+      timers.forEach(clearTimeout);
+      if (!navigator.onLine) say('به اینترنت وصل نیستی', 'وصل که بشی، خودش باز می‌شه.', false);
+      else say('به Hear With Me نرسیدیم', 'اینترنتت وصله، ولی شبکه‌ت این سایت رو باز نمی‌کنه. VPN رو روشن کن و دوباره امتحان کن. اگه روشنه، سرورش رو عوض کن یا بذار سایت‌های ایرانی هم از VPN رد بشن.', false);
     }
+
+    // The mark says that the site was asked for: finding it on arrival means the
+    // app sent us back here with an error. A new start of the app has none.
+    function open() {
+      timers.forEach(clearTimeout);
+      sessionStorage.setItem('asked', '1');
+      say('در حال باز کردن...', '', true);
+      timers = [
+        setTimeout(() => { $('sub').textContent = 'اینترنتت کنده. یه کم صبر کن.'; }, SLOW_MS),
+        setTimeout(() => { window.stop(); failed(); }, GIVE_UP_MS),
+      ];
+      location.replace(SITE);
+    }
+
+    $('again').addEventListener('click', open);
+    window.addEventListener('online', open);
+    if (sessionStorage.getItem('asked') || !navigator.onLine) failed();
+    else open();
   </script>
 </body>
 </html>

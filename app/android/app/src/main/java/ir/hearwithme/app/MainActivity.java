@@ -22,5 +22,8 @@ public class MainActivity extends BridgeActivity {
             }
         });
         super.onCreate(savedInstanceState);
+        // The bridge has just asked for the site itself, with nothing on screen until
+        // it answers. The bundled page asks for it instead: see www/offline.html.
+        if (getBridge() != null) getBridge().getWebView().loadUrl(getBridge().getErrorUrl()); // null: no WebView on this phone
     }
 }

@@ -84,7 +84,7 @@ const guest = createGuestSession({
   timer: guestTimer,
 });
 
-setupInvite({ ui, roomId, notices });
+setupInvite({ ui, roomId, notices, isLive: () => sharingNow, hostName: () => hostName });
 const endCard = createEndCard({ ui });
 
 let isHost = false;

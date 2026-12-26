@@ -192,7 +192,9 @@ covers the rest in real browsers: screen-off audio arriving as AAC, the
 fallback when a direct connection never comes up, a phone's first tap, the
 host's direct-only switch, the microphone, the end card, and a phone hosting
 from a file. `test-native-host.js` runs the host's page against a stand-in for
-the Android bridge. Point any of them at another deployment with `BASE=...`.
+the Android bridge. Point any of these at another deployment with `BASE=...`.
+`test-silence.js` is about a network that answers nothing: what the site and
+the app's first page show meanwhile.
 
 ## Limits worth knowing
 

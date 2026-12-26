@@ -25,8 +25,8 @@ the host page says the share is silent.
 Every push builds the APK in GitHub Actions (`.github/workflows/app.yml`):
 the `android-apk` artifact, or the APK attached to a release. Install it
 directly (allow "install unknown apps" for your browser or file manager).
-Builds from `main` and version tags open hearwithme.ir; builds from other
-branches open the same live server by its `workers.dev` address.
+Every build opens hearwithme.ir. `HWM_SERVER_URL`, read by
+`tools/point-at-server.mjs`, points one at another server for a test.
 
 Files are named after the version: `HearWithMe-0.6.2.apk` from a release tag,
 `HearWithMe-0.6.2-dev21.apk` from any other build.
@@ -36,6 +36,13 @@ Tag a version to publish a release with the APK attached:
 ```bash
 git tag v0.6.2 && git push origin v0.6.2
 ```
+
+## Trying it before a release
+
+The first screen is native code and a bundled page (`www/offline.html`), so no
+browser test sees it. "The app opens" (`.github/workflows/app-opens.yml`, by
+hand from the Actions tab) installs the APK of a finished build on an emulator
+and opens it on a good network and on one that answers nothing.
 
 ## Signing for real
 
