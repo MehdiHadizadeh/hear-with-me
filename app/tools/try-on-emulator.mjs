@@ -67,6 +67,19 @@ function start() {
   adb('shell', 'am', 'start', '-n', `${APP}/.MainActivity`);
 }
 
+// A freshly started emulator is busy for a while, and says that its own launcher
+// "isn't responding" on top of whatever is open.
+adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1');
+for (let i = 0; i < 12; i++) {
+  const nodes = screen();
+  const wait = nodes.find((n) => n.text === 'Wait');
+  if (wait) tap(wait);
+  else if (nodes.length && i > 2) break;
+  await sleep(5000);
+}
+console.log(`the emulator is ready: ${words(screen()).slice(0, 120)}`);
+console.log(`web view: ${(quietly(() => adb('shell', 'dumpsys', 'webviewupdate').toString()) || '').match(/Current WebView package[^\n]*/)?.[0] || 'unknown'}`);
+
 if (older) {
   console.log('\nthe version before, on a network that answers nothing (for comparison)');
   install(older);
@@ -76,6 +89,9 @@ if (older) {
   shot('0-before-silent');
   console.log(`  on screen after 25 s: ${words(screen()) || 'nothing'}`);
   silence(false);
+  start();
+  const there = await waitFor('صدای گوشیت رو', 40000);
+  console.log(`  on a good network, it knows that it is in the app: ${!!there.hit}`);
 }
 
 install(apk);
@@ -85,14 +101,16 @@ start();
 const good = await waitFor('ساخت اتاق', 40000);
 shot('1-good');
 check('the site opens', !!good.hit, words(good.nodes));
-// Only said when the page has found the app's own half: the bridge is there.
-check('and knows that it is in the app', good.nodes.some((n) => n.text.includes('صدای گوشیت رو')), words(good.nodes));
+// Only said when the page has found the app's own half: the bridge is there. The
+// words come with the scripts, a moment after the page.
+const inApp = await waitFor('صدای گوشیت رو', 20000);
+check('and knows that it is in the app', !!inApp.hit, words(inApp.nodes));
 if (good.hit) {
-  const button = good.nodes.find((n) => n.text.trim() === 'ساخت اتاق') || good.hit;
-  tap(button);
+  tap(inApp.nodes.find((n) => n.text.trim() === 'ساخت اتاق') || good.hit);
   const room = await waitFor('فرستادن لینک دعوت', 30000);
   shot('2-room');
   check('a room can be made', !!room.hit, words(room.nodes));
+  check("with the button for the phone's own sound", room.nodes.some((n) => n.text.includes('پخش صدای گوشی')), words(room.nodes));
 }
 
 console.log('\na network that answers nothing');

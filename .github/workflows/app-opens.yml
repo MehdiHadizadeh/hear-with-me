@@ -46,6 +46,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          cores: 4
+          ram-size: 4096M
           script: node app/tools/try-on-emulator.mjs new.apk $(ls older.apk 2>/dev/null)
       - uses: actions/upload-artifact@v4
         if: always()
